@@ -7,7 +7,7 @@ worktree, checked and reviewed before it merges.**
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platforms: macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)
 
-<p align="center"><a href="assets/herdr-projects-launch.mp4"><img src="assets/herdr-projects-launch.webp" width="88%" alt="Animation: you tell the Coordinator what you want, it adds tasks that each get an agent on their own branch, and the board groups them as needs you, ready to approve, and working" /></a></p>
+<p align="center"><a href="assets/herdr-projects-loop.mp4"><img src="assets/herdr-projects-loop.webp" width="100%" alt="Animation of the loop: you, an automation or autopilot tell the Coordinator what you want; it makes tasks, each gets a coding agent on its own branch; the work is checked, opened as a draft pull request and reviewed by a second agent; a failed check or a major finding goes back to the agent, an agent that is stuck asks you, and work that passes waits for your yes, then merges" /></a></p>
 
 > [!NOTE]
 > herdr-projects carries on the 1.x board from v1.2.27, maintained by JButton. Its upstream moved on to
@@ -18,6 +18,11 @@ worktree, checked and reviewed before it merges.**
 
 You type what needs doing. The board's own agent, the Coordinator, turns it into tasks. Each delegated task then goes
 the same way:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg">
+  <img src="assets/how-it-works-light.svg" width="100%" alt="The loop: you, automations or autopilot give work to the Coordinator, which makes tasks. Each task gets a coding agent on its own branch in its own worktree. Its work is committed with main merged in, the repo check runs, a draft PR opens and a second agent reviews it. A failed check or a major finding goes back to the agent. An agent that needs an answer, a permission or a sign-in shows under needs you. Work that passes waits in ready to approve until you say yes, then merges, and its worktree and branch are removed.">
+</picture>
 
 1. **An agent gets it.** It runs as an ordinary Herdr agent in its own space, on its own branch in a git worktree (or
    in a plain folder when there is no repository). Your checkout is never touched.
