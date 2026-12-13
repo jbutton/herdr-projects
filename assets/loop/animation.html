@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<!-- The README hero: the loop of diagram.mjs, drawn step by step. build.mjs fills in the diagram and its data, then
+     renders render(t) frame by frame. Open the built copy it prints and add ?play to watch it in a browser. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #141414; }
+  #stage {
+    position: relative; width: 1280px; height: 800px; overflow: hidden; color: #ececf1;
+    background-color: #141414;
+    background-image: linear-gradient(#1d1d22 1px, transparent 1px), linear-gradient(90deg, #1d1d22 1px, transparent 1px);
+    background-size: 40px 40px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  }
+  #top { position: absolute; left: 48px; right: 48px; top: 30px; display: flex; justify-content: space-between; align-items: baseline; }
+  #word { font-weight: 800; font-size: 21px; letter-spacing: -0.2px; }
+  #agents { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; color: #9a9aab; }
+  #caption { position: absolute; left: 48px; right: 48px; top: 74px; height: 64px; }
+  .cap { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 900; font-size: 46px; letter-spacing: -1.6px; }
+  .cap b { color: #c6a3f7; font-weight: 900; }
+  #diagram { position: absolute; left: 50%; top: 152px; width: 1140px; height: 700px; transform-origin: 0 0; }
+  #diagram svg { overflow: visible; }
+  .node, .group, .edge .head, .edge .deco { transition: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="top"><div id="word">herdr-projects</div><div id="agents">Claude Code · Codex · pi</div></div>
+  <div id="caption"></div>
+  <div id="diagram"><!--SVG--></div>
+</div>
+<script>
+const DATA = /*DATA*/null;
+const { NODES, EDGES, GROUP, THEME } = DATA;
+const DURATION = 21;
+
+const CAPTIONS = [
+  [0.0, 3.0, 'You say what you want.', 'The Coordinator makes tasks.'],
+  [3.0, 5.6, 'Each task gets an agent,', 'on its own branch.'],
+  [5.6, 9.6, 'Every change is checked', 'and reviewed.'],
+  [9.6, 12.4, 'Not good enough?', 'Back to the agent.'],
+  [12.4, 14.4, 'Stuck?', 'It asks you.'],
+  [14.4, 17.4, 'It passed?', 'You only say yes.'],
+  [17.4, 21.0, 'A software factory', 'you can steer.'],
+];
+
+// Where the moving dots are: [edge id, from second, to second].
+const TRIPS = [
+  ['e-you', 1.2, 1.7], ['e-auto', 1.2, 1.7], ['e-pilot', 1.2, 1.7],
+  ['e-tasks', 2.6, 3.2],
+  ['e-commit', 5.6, 6.2], ['e-pr', 6.6, 6.9], ['e-review', 7.3, 7.6],
+  ['e-fix', 9.8, 11.0],
+  ['e-ask', 12.6, 13.0], ['e-answer', 13.6, 14.0],
+  ['e-commit', 14.0, 14.2], ['e-pr', 14.25, 14.35], ['e-review', 14.4, 14.5],
+  ['e-pass', 14.6, 15.0], ['e-yes', 15.8, 16.4],
+];
+
+// When a box is busy: it glows in this colour.
+const AGENTS = ['claude', 'codex', 'pi'];
+const BUSY = [
+  ['coord', 1.7, 2.6, 'flow'],
+  ...AGENTS.flatMap((a) => [[a, 3.4, 5.6, 'worker'], [a, 11.0, 14.0, 'worker']]),
+  ['check', 6.2, 6.6, 'flow'], ['check', 14.2, 14.25, 'flow'],
+  ['pr', 6.9, 7.3, 'flow'], ['review', 7.6, 9.8, 'reviewer'], ['review', 14.5, 14.6, 'reviewer'],
+  ['needs', 13.0, 13.6, 'needs'], ['ready', 15.0, 15.8, 'merged'], ['merged', 16.4, 17.6, 'merged'],
+];
+// Progress bars in the agents' boxes while they work.
+const WORK = [[3.6, 5.5], [11.1, 12.5], [13.9, 14.0]];
+// Chips that pop up next to a box: [box id, from, to, colour, text].
+const CHIPS = [
+  ['review', 8.6, 10.6, 'rework', 'major · no test for refunds'],
+  ['review', 14.45, 14.9, 'merged', 'pass · 1 minor'],
+  ['needs', 12.9, 13.7, 'needs', 'Which currency for prices?'],
+];
+
+const C = Object.assign({ worker: '#f2cf72', reviewer: '#7fd8c9' }, THEME);
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.querySelector('#diagram svg');
+const box = (id) => NODES.find((n) => n.id === id);
+const edge = (id) => EDGES.find((e) => e.id === id);
+const clamp = (x) => Math.min(Math.max(x, 0), 1);
+const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const make = (tag, attrs, parent = svg) => {
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  parent.appendChild(el); return el;
+};
+
+function lenOf(pts) { let l = 0; for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); return l; }
+function pointAt(pts, f) {
+  let left = lenOf(pts) * clamp(f);
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i-1], [bx, by] = pts[i], seg = Math.hypot(bx - ax, by - ay);
+    if (left <= seg || i === pts.length - 1) { const k = seg ? Math.min(left / seg, 1) : 0; return [ax + (bx - ax) * k, ay + (by - ay) * k]; }
+    left -= seg;
+  }
+}
+
+// Fit the diagram under the caption.
+const scale = Math.min(1184 / 1140, (800 - 162) / 740);
+const dia = document.getElementById('diagram');
+dia.style.transform = `translateX(${-570 * scale}px) scale(${scale})`;
+
+// Extra layers: progress bars, chips, dots.
+const bars = AGENTS.map((a) => {
+  const n = box(a);
+  make('rect', { x: n.x + 14, y: n.y + n.h - 10, width: n.w - 28, height: 3, rx: 1.5, fill: '#ffffff', 'fill-opacity': 0.08 }, document.getElementById(a));
+  return make('rect', { x: n.x + 14, y: n.y + n.h - 10, width: 0, height: 3, rx: 1.5, fill: C.worker }, document.getElementById(a));
+});
+const chips = CHIPS.map(([id, , , tone, text]) => {
+  const n = box(id), g = make('g', { opacity: 0 });
+  const w = text.length * 8 + 26, x = n.x + n.w / 2 - w / 2, y = n.y - 40;
+  make('rect', { x, y, width: w, height: 28, rx: 14, fill: C.box, stroke: C[tone], 'stroke-width': 1.5 }, g);
+  make('text', { x: x + w / 2, y: y + 14, dy: '0.35em', 'text-anchor': 'middle', 'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace', 'font-size': 13, fill: C[tone] }, g).textContent = text;
+  return g;
+});
+const dots = TRIPS.map(([id]) => {
+  const tone = C[edge(id).kind];
+  const g = make('g', { opacity: 0 });
+  make('circle', { r: 14, fill: tone, 'fill-opacity': 0.18 }, g);
+  make('circle', { r: 6, fill: tone }, g);
+  return g;
+});
+
+const nodeEls = NODES.map((n) => [n, document.getElementById(n.id)]);
+const groupEl = document.getElementById('group');
+const legendEl = document.getElementById('legend');
+const edgeEls = EDGES.map((e) => {
+  const el = document.getElementById(e.id);
+  return [e, el, el.querySelector('.line'), el.querySelector('.head'), el.querySelector('.deco')];
+});
+const capEl = document.getElementById('caption');
+const capEls = CAPTIONS.map(([, , a, b]) => {
+  const d = document.createElement('div'); d.className = 'cap';
+  d.innerHTML = `${a} <b>${b}</b>`; capEl.appendChild(d); return d;
+});
+
+function render(t) {
+  // Everything fades out over the last half second, so the loop starts again from an empty board.
+  const out = 1 - ease((t - (DURATION - 0.6)) / 0.5);
+  for (const [n, el] of nodeEls) {
+    const p = ease((t - n.t) / 0.4);
+    el.style.opacity = p * out;
+    el.style.transform = `translateY(${(1 - p) * 8}px)`;
+    const busy = BUSY.find(([id, a, b]) => id === n.id && t >= a - 0.1 && t <= b + 0.25);
+    if (busy) {
+      const k = Math.min(ease((t - busy[1] + 0.1) / 0.2), 1 - ease((t - busy[2]) / 0.25));
+      el.style.filter = `drop-shadow(0 0 ${12 * k}px ${C[busy[3]]})`;
+    } else {
+      el.style.filter = 'none';
+    }
+  }
+  // Keep each box's own outline when it is not busy.
+  for (const [n, el] of nodeEls) {
+    const r = el.querySelector('rect:not([fill="none"])');
+    if (!r.dataset.stroke) r.dataset.stroke = r.getAttribute('stroke') || '';
+    const busy = BUSY.find(([id, a, b]) => id === n.id && t >= a && t <= b);
+    r.setAttribute('stroke', busy ? C[busy[3]] : r.dataset.stroke);
+  }
+  const gp = ease((t - GROUP.t) / 0.4);
+  groupEl.style.opacity = gp * out;
+  if (legendEl) legendEl.style.opacity = ease((t - 17.4) / 0.6) * out;
+
+  for (const [e, el, line, head, deco] of edgeEls) {
+    const p = clamp((t - e.t) / e.d);
+    if (e.dashed) {
+      line.style.opacity = ease(p);
+    } else {
+      line.setAttribute('stroke-dasharray', '1000 1000');
+      line.setAttribute('stroke-dashoffset', String(1000 * (1 - p)));
+    }
+    if (head) head.style.opacity = p >= 0.98 ? 1 : 0;
+    deco.style.opacity = ease((t - e.t - e.d * 0.6) / 0.3);
+    el.style.opacity = out;
+  }
+
+  let wk = 0;
+  for (const [a, b] of WORK) if (t >= a) wk = t <= b ? (t - a) / (b - a) : 1;
+  const working = WORK.some(([a, b]) => t >= a - 0.2 && t <= b + 0.6) || (t >= 11.0 && t <= 14.0);
+  bars.forEach((bar, i) => {
+    const n = box(AGENTS[i]);
+    const speed = [1, 0.8, 1.15][i];
+    bar.setAttribute('width', (n.w - 28) * clamp(wk * speed));
+    bar.style.opacity = working ? 1 : 0;
+  });
+
+  CHIPS.forEach(([, a, b], i) => {
+    const k = Math.min(ease((t - a) / 0.25), 1 - ease((t - b) / 0.25));
+    chips[i].setAttribute('opacity', k * out);
+    chips[i].setAttribute('transform', `translate(0 ${(1 - k) * 6})`);
+  });
+
+  TRIPS.forEach(([id, a, b], i) => {
+    const on = t >= a && t <= b + 0.08;
+    dots[i].setAttribute('opacity', on ? 1 : 0);
+    if (on) { const [x, y] = pointAt(edge(id).pts, ease((t - a) / (b - a))); dots[i].setAttribute('transform', `translate(${x} ${y})`); }
+  });
+
+  CAPTIONS.forEach(([a, b], i) => {
+    const k = Math.min(ease((t - a) / 0.35), 1 - ease((t - b + 0.3) / 0.3));
+    const last = i === CAPTIONS.length - 1;
+    capEls[i].style.opacity = (last ? Math.min(k, out) : k);
+    capEls[i].style.transform = `translateY(${(1 - ease((t - a) / 0.35)) * 14}px)`;
+  });
+}
+
+window.render = render;
+window.DURATION = DURATION;
+render(0);
+if (location.search.includes('play')) {
+  const start = performance.now();
+  const tick = () => { render(((performance.now() - start) / 1000) % DURATION); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
