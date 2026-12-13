@@ -5,7 +5,7 @@ it is built from source. The short version is [get started](get-started.md). Thi
 working: [troubleshooting](troubleshooting.md).
 
 ```sh
-git clone https://github.com/jbutton/herdr-projects-legacy && cd herdr-projects-legacy
+git clone https://github.com/jbutton/herdr-projects && cd herdr-projects
 cargo build --release             # the program, in target/release/herdr-projects
 herdr plugin link "$PWD"          # hooks, the board's tab and the actions
 sh bin/run.sh install             # writes its launcher, says how to put it on your PATH
@@ -28,7 +28,7 @@ every command Herdr runs for it goes through `bin/run.sh`, which runs that build
 `sh bin/run.sh install` writes the launcher agents and hooks use
 ([the command on your PATH](#the-command-on-your-path)).
 
-`herdr plugin install jbutton/herdr-projects-legacy` would instead clone the repo into Herdr's own plugins folder and
+`herdr plugin install jbutton/herdr-projects` would instead clone the repo into Herdr's own plugins folder and
 run the plugin's build step there, which builds this copy from source (there is no release of it to download).
 `herdr plugin install eliasstravik/herdr-projects` installs upstream itself, which is now Shepherdr.
 
