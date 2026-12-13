@@ -9,7 +9,7 @@ it is built from a checkout.
 1. Build and link it:
 
    ```sh
-   git clone https://github.com/jbutton/herdr-projects-legacy && cd herdr-projects-legacy
+   git clone https://github.com/jbutton/herdr-projects && cd herdr-projects
    cargo build --release && herdr plugin link "$PWD" && sh bin/run.sh install
    ```
 
@@ -23,13 +23,13 @@ Paste this into Claude Code, Codex or pi, running inside Herdr:
 ```text
 Install the herdr-projects plugin for Herdr and set it up for me.
 1. Check `herdr --version` is 0.9.3 or newer, and that git and cargo exist. Stop and tell me if not.
-2. Clone https://github.com/jbutton/herdr-projects-legacy into a folder of mine and run `cargo build --release` in it.
+2. Clone https://github.com/jbutton/herdr-projects into a folder of mine and run `cargo build --release` in it.
 3. In that folder, run `herdr plugin link "$PWD"`, then `sh bin/run.sh install`.
 4. Add ~/.herdr-projects/data/bin to my PATH in my shell's start-up file, so `herdr-projects` works in new shells.
 5. Run `herdr-projects doctor` and fix anything it reports.
 6. Open the board: `herdr plugin action invoke open --plugin herdr-projects`.
 Then tell me in two lines: it is ready, and to say yes to the key it offers (prefix+a) on its first screen.
-Details if you need them: https://github.com/jbutton/herdr-projects-legacy/blob/main/docs/install.md
+Details if you need them: https://github.com/jbutton/herdr-projects/blob/main/docs/install.md
 ```
 
 ## Start it

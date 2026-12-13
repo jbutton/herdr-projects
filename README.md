@@ -3,16 +3,16 @@
 **A work board for [Herdr](https://herdr.dev): one list of tasks, each delegated one run by a coding agent in its own
 worktree, checked and reviewed before it merges.**
 
-[![Check](https://github.com/jbutton/herdr-projects-legacy/actions/workflows/ci.yml/badge.svg)](https://github.com/jbutton/herdr-projects-legacy/actions/workflows/ci.yml)
+[![Check](https://github.com/jbutton/herdr-projects/actions/workflows/ci.yml/badge.svg)](https://github.com/jbutton/herdr-projects/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platforms: macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)
 
 <p align="center"><a href="assets/herdr-projects-launch.mp4"><img src="assets/herdr-projects-launch.webp" width="88%" alt="Animation: you tell the Coordinator what you want, it adds tasks that each get an agent on their own branch, and the board groups them as needs you, ready to approve, and working" /></a></p>
 
 > [!NOTE]
-> This is JButton's maintained copy of the herdr-projects 1.x board. Upstream moved on to
-> [Shepherdr](https://github.com/eliasstravik/shepherdr), a different program. This copy is built from source and
-> publishes no releases. See [this copy and upstream](#this-copy-and-upstream).
+> herdr-projects carries on the 1.x board from v1.2.27, maintained by JButton. Its upstream moved on to
+> [Shepherdr](https://github.com/eliasstravik/shepherdr), a different program. It is built from source and publishes
+> no releases yet. See [this copy and upstream](#this-copy-and-upstream).
 
 ## What it does
 
@@ -62,7 +62,7 @@ There is no Node and nothing to `npm install`: the board is one program.
 ## Install
 
 ```sh
-git clone https://github.com/jbutton/herdr-projects-legacy && cd herdr-projects-legacy
+git clone https://github.com/jbutton/herdr-projects && cd herdr-projects
 cargo build --release             # the program, in target/release/herdr-projects
 herdr plugin link "$PWD"          # hooks, the board's tab and the actions
 sh bin/run.sh install             # writes its launcher, says how to put it on your PATH
@@ -204,7 +204,7 @@ release, under the same MIT license with the original copyright kept. Upstream's
   repo's, and there are none yet.
 
 What this copy changed since v1.2.27 is in the [changelog](CHANGELOG.md). Problems go to
-[this repo's issues](https://github.com/jbutton/herdr-projects-legacy/issues). Every other page is in
+[this repo's issues](https://github.com/jbutton/herdr-projects/issues). Every other page is in
 [`docs/`](docs/).
 
 ## License

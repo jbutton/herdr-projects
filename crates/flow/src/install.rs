@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// This copy's own repo: its releases are the only ones downloaded, never upstream's (upstream is Shepherdr now, and
 /// its 1.2.27 program has none of this copy's changes).
-pub const REPO: &str = "jbutton/herdr-projects-legacy";
+pub const REPO: &str = "jbutton/herdr-projects";
 
 /// The release files' name for a platform, from `uname -s`/`uname -m` or Rust's own names. None: no release is made.
 pub fn platform_of(os: &str, arch: &str) -> Option<(&'static str, &'static str)> {
