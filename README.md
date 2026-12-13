@@ -1,7 +1,7 @@
 # herdr-projects
 
-**A work board for [Herdr](https://herdr.dev): one list of tasks, each delegated one run by a coding agent in its own
-worktree, checked and reviewed before it merges.**
+**A software factory you can steer, in [Herdr](https://herdr.dev): one board of tasks, each worked by a coding agent in
+its own worktree, checked and reviewed by a second agent, and merged after your yes.**
 
 [![Check](https://github.com/jbutton/herdr-projects/actions/workflows/ci.yml/badge.svg)](https://github.com/jbutton/herdr-projects/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

@@ -1,10 +1,11 @@
 // Builds the README pictures from diagram.mjs and animation.html:
 //   assets/how-it-works-dark.svg, assets/how-it-works-light.svg  (the static loop)
 //   assets/herdr-projects-loop.mp4, assets/herdr-projects-loop.webp  (the hero animation)
+//   assets/social-preview.png  (with --social: the repo's social preview, from social.html)
 //
 // Needs Node, Google Chrome, ffmpeg, ImageMagick (`magick`, for the animated WebP) and puppeteer-core:
 //   npm i --no-save --prefix /tmp/loop-build puppeteer-core
-//   NODE_PATH=/tmp/loop-build/node_modules node assets/loop/build.mjs [--svg-only] [--frame SECONDS]
+//   NODE_PATH=/tmp/loop-build/node_modules node assets/loop/build.mjs [--svg-only] [--social] [--frame SECONDS]
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -28,6 +29,21 @@ const puppeteer = require('puppeteer-core');
 const chrome = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 const work = mkdtempSync(join(tmpdir(), 'loop-'));
+
+if (args.includes('--social')) {
+  const card = join(work, 'social.html');
+  writeFileSync(card, readFileSync(join(here, 'social.html'), 'utf8')
+    .replace('<!--SVG-->', diagramSvg({ theme: 'dark', framed: false, title: false })));
+  const browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+  const tab = await browser.newPage();
+  await tab.setViewport({ width: 1280, height: 640, deviceScaleFactor: 1 });
+  await tab.goto('file://' + card);
+  await (await tab.$('#card')).screenshot({ path: join(assets, 'social-preview.png') });
+  await browser.close();
+  rmSync(work, { recursive: true, force: true });
+  console.log('wrote assets/social-preview.png');
+  process.exit(0);
+}
 const page = readFileSync(join(here, 'animation.html'), 'utf8')
   .replace('<!--SVG-->', diagramSvg({ theme: 'dark', framed: false, title: false }))
   .replace('/*DATA*/null', JSON.stringify({ NODES, EDGES, GROUP, THEME: THEMES.dark }));
