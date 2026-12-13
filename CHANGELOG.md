@@ -198,3 +198,9 @@ each. This copy makes no version tags yet, so the list is one section.
   `waiting for its window`) beside a still `◷`, the board's own mark for a task that waits, which its board row now
   shows too, in the queue's colour. Every queued task gets the same `◷` in the sidebar.
   ([#59](https://github.com/jbutton/herdr-projects/pull/59))
+- The README opens with an animation of the loop a task goes through, from the Coordinator through the check and the
+  review to your yes, and shows the same loop as a diagram under "What it does", light and dark. Both are drawn from
+  `assets/loop`. ([#62](https://github.com/jbutton/herdr-projects/pull/62))
+- The repo is `jbutton/herdr-projects` now, not `herdr-projects-legacy`: releases, the doctor's install hint and the
+  docs name it. The folders an old install was set aside in keep their `-legacy` names.
+  ([#63](https://github.com/jbutton/herdr-projects/pull/63))
