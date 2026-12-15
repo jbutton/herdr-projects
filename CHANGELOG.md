@@ -204,9 +204,13 @@ each. This copy makes no version tags yet, so the list is one section.
 - The repo is `jbutton/herdr-projects` now, not `herdr-projects-legacy`: releases, the doctor's install hint and the
   docs name it. The folders an old install was set aside in keep their `-legacy` names.
   ([#63](https://github.com/jbutton/herdr-projects/pull/63))
+- The board never talks to Codex's app-server, whose sign-in OpenAI does not permit for other services (upstream
+  Shepherdr dropped it in #1624): Codex's model names come from `codex debug models`, the sign-in they are for from
+  `codex login status` ("ChatGPT sign-in", no longer with its plan), and whether a provider of yours needs a sign-in
+  from Codex's `config.toml` alone. ([#66](https://github.com/jbutton/herdr-projects/pull/66))
 - A guard on Claude agents' shell commands: a task's agent, its reviewer and the coordinator ask
   `herdr-projects guard` before each Bash command, which refuses what would take down every agent at once (`herdr
   server stop`, `herdr update`, `herdr session stop`, `herdr-projects update`, `pkill`/`killall` of herdr, Claude Code
   or Codex) and tells the agent to ask you. A command that only names one still runs. Codex agents have none yet.
-  ([#66](https://github.com/jbutton/herdr-projects/pull/66),
+  ([#67](https://github.com/jbutton/herdr-projects/pull/67),
   [how work gets done](docs/how-work-gets-done.md#the-guard-on-an-agents-shell-commands))
