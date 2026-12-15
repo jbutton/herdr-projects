@@ -21,6 +21,8 @@ fn the_program_refuses_what_takes_down_every_agent_and_lets_the_rest_run() {
     assert_eq!(code, 2, "exit 2: Claude Code refuses the command and shows the agent why");
     assert!(said.contains("`HERDR_SESSION=test herdr server stop` would stop herdr's server") && said.contains("ask the person to run it themselves"), "{said}");
     assert_eq!(guard(&bash("pkill -f herdr-projects")).0, 2);
+    assert_eq!(guard(&bash("echo \"$(herdr server stop)\"")).0, 2, "a substitution in double quotes runs too");
+    assert_eq!(guard(&bash("x=herdr; $x server stop")).0, 2, "a variable set before it is read for its value");
     assert_eq!(guard(&bash("grep -rn 'herdr server stop' docs")), (0, String::new()), "a command that only names one runs");
     assert_eq!(guard("not json").0, 0, "what it cannot read runs: the guard never stops work it cannot judge");
     assert_eq!(guard("").0, 0);

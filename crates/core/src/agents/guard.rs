@@ -3,8 +3,12 @@
 //! herdr's server or session, updating herdr or this program in place, and `pkill`/`killall` of herdr, Claude Code or
 //! Codex. Claude Code asks it before each Bash command (its `PreToolUse` hook, in the settings file the board gives it:
 //! adapter.rs, coordinator/pump.rs); exit 2 refuses, with the reason on stderr for the agent to read. Words are read as
-//! the shell reads them, so a command that only names one (`grep "herdr server stop"`, a commit message) runs.
+//! the shell reads them (guard/shell.rs), so a command that only names one (`grep "herdr server stop"`, a commit
+//! message) runs, and one run through a substitution or a variable (`"$(herdr server stop)"`, `x=herdr; $x …`) does not.
 use crate::json::*;
+pub mod shell;
+pub use shell::commands;
+use shell::UNKNOWN;
 
 /// The settings entry that asks the guard before each Bash command: `shim` is the program the board's hooks run.
 pub fn hook(shim: &str) -> Value {
@@ -27,7 +31,7 @@ pub fn entry() -> i32 {
 pub fn refused(command: &str) -> Option<String> {
     for words in commands(command) {
         if let Some(what) = harm(&words, 0) {
-            return Some(format!("Refused by the board's guard: `{}` would {what}, and with it every agent, this one too. If it really must run, ask the person to run it themselves.", words.join(" ")));
+            return Some(format!("Refused by the board's guard: `{}` would {what}, and with it every agent, this one too. If it really must run, ask the person to run it themselves.", words.join(" ").replace(UNKNOWN, "")));
         }
     }
     None
@@ -38,6 +42,14 @@ fn harm(words: &[String], depth: usize) -> Option<&'static str> {
     let w = unwrapped(words);
     let prog = w.first()?.rsplit('/').next().unwrap_or("");
     let rest = &w[1..];
+    // A program known only when the line runs (`$x` set elsewhere, `"$(which herdr)"`): judged as herdr and as a shell
+    // would be, and as what runs the words after it (`$SUDO pkill herdr`).
+    if prog.contains(UNKNOWN) { return ["herdr", "sh"].into_iter().find_map(|p| by_program(p, rest, depth)).or_else(|| harm(rest, depth)); }
+    by_program(prog, rest, depth)
+}
+
+/// What `prog` given the words `rest` would take down.
+fn by_program(prog: &str, rest: &[String], depth: usize) -> Option<&'static str> {
     let plain: Vec<&str> = rest.iter().map(String::as_str).filter(|a| !a.starts_with('-')).collect();
     let low = |s: &str| s.to_lowercase();
     match prog {
@@ -60,14 +72,15 @@ fn harm(words: &[String], depth: usize) -> Option<&'static str> {
     }
 }
 
-/// The command without what only runs it: variables set before it, and `sudo`, `env`, `command`, `exec`, `nohup`,
-/// `time`, `nice` and `timeout` with their own options.
+/// The command without what only runs it: variables set before it, the shell's own words before a command (`if`,
+/// `then`, `do`, `!`, `{` and their kin), and `sudo`, `env`, `command`, `builtin`, `exec`, `nohup`, `time`, `nice` and
+/// `timeout` with their own options.
 fn unwrapped(words: &[String]) -> &[String] {
+    const RUNS: [&str; 17] = ["sudo", "env", "command", "builtin", "exec", "nohup", "time", "nice", "if", "then", "else", "elif", "while", "until", "do", "!", "{"];
     let mut i = 0;
     while i < words.len() {
         let w = words[i].as_str();
-        let assignment = w.split_once('=').is_some_and(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !k.starts_with(|c: char| c.is_ascii_digit()));
-        if assignment || ["sudo", "env", "command", "exec", "nohup", "time", "nice"].contains(&w) { i += 1; continue; }
+        if shell::assignment(w).is_some() || RUNS.contains(&w) { i += 1; continue; }
         if w == "timeout" { i += 1; if i < words.len() && !words[i].starts_with('-') { i += 1; } continue; }
         // An option of one of those wrappers (`env -u X`, `sudo -E`, `nice -n 5`): skipped with the word after it when
         // the option takes one.
@@ -77,34 +90,6 @@ fn unwrapped(words: &[String]) -> &[String] {
         break;
     }
     &words[i.min(words.len())..]
-}
-
-/// The simple commands in a command line, each as its words, read as the shell reads them: quotes and backslashes
-/// kept to their word, `;`, `&`, `|`, newlines, parentheses, backquotes and `$(` between commands.
-pub fn commands(line: &str) -> Vec<Vec<String>> {
-    let (mut out, mut cur, mut word) = (vec![], vec![], String::new());
-    let mut in_word = false;
-    let mut chars = line.chars().peekable();
-    let end_word = |cur: &mut Vec<String>, word: &mut String, in_word: &mut bool| { if *in_word { cur.push(std::mem::take(word)); *in_word = false; } };
-    while let Some(c) = chars.next() {
-        match c {
-            '\'' => { in_word = true; for d in chars.by_ref() { if d == '\'' { break; } word.push(d); } }
-            '"' => {
-                in_word = true;
-                while let Some(d) = chars.next() {
-                    match d { '"' => break, '\\' => { if let Some(e) = chars.next() { word.push(e); } } _ => word.push(d) }
-                }
-            }
-            '\\' => { in_word = true; if let Some(d) = chars.next() { if d != '\n' { word.push(d); } } }
-            ';' | '&' | '|' | '\n' | '(' | ')' | '`' => { end_word(&mut cur, &mut word, &mut in_word); if !cur.is_empty() { out.push(std::mem::take(&mut cur)); } }
-            '$' if chars.peek() == Some(&'(') => { chars.next(); end_word(&mut cur, &mut word, &mut in_word); if !cur.is_empty() { out.push(std::mem::take(&mut cur)); } }
-            c if c.is_whitespace() => end_word(&mut cur, &mut word, &mut in_word),
-            c => { in_word = true; word.push(c); }
-        }
-    }
-    end_word(&mut cur, &mut word, &mut in_word);
-    if !cur.is_empty() { out.push(cur); }
-    out
 }
 
 #[cfg(test)]
@@ -129,6 +114,28 @@ mod tests {
         for c in ["grep -rn \"herdr server stop\" docs", "git commit -m 'never run herdr server stop'", "echo herdr update", "herdr server reload-config",
             "herdr agent prompt w1 'please update the docs'", "herdr session list", "herdr-projects list", "herdr-projects show 12", "pkill -f my-dev-server",
             "kill 1234", "cargo test herdr_server_stop", "rg 'pkill herdr' crates", "herdr status server", "ls herdr update", ""] { ok(c); }
+    }
+
+    #[test]
+    fn what_runs_through_a_substitution_or_a_variable_is_refused() {
+        for c in ["echo \"$(herdr server stop)\"", "echo \"`herdr server stop`\"", "x=herdr; $x server stop", "x=herdr && \"${x}\" server stop",
+            "export H=/usr/local/bin/herdr; $H update", "c=\"herdr server stop\"; $c", "c='herdr server stop'; sh -c \"$c\"",
+            "\"$(command -v herdr)\" server stop", "`which herdr` server stop", "$HERDR server stop", "$SUDO pkill herdr", "$SHELL -c 'herdr server stop'",
+            "echo ${x:-$(herdr update)}", "echo $((1 + $(herdr server stop)))", "$'herdr' server stop", "if true; then herdr server stop; fi",
+            "while :; do pkill herdr; done", "{ herdr server stop; }", "! herdr update", "cat <<EOF\n$(herdr server stop)\nEOF",
+            "cat <<'EOF'\nnothing\nEOF\nherdr server stop", "(( x << 2 ))\nherdr server stop"] { no(c); }
+        let why = refused("x=herdr; $x server stop").unwrap();
+        assert!(why.contains("`herdr server stop` would stop herdr's server"), "{why}");
+        let why = refused("\"$(which herdr)\" server stop").unwrap();
+        assert!(why.contains("`$(…) server stop` would stop herdr's server"), "{why}");
+    }
+
+    #[test]
+    fn a_heredoc_and_a_single_quoted_substitution_are_not_commands() {
+        for c in ["echo '$(herdr server stop)'", "x=herdr; echo $x server stop", "echo \"$HOME\" && ls $TMPDIR", "$EDITOR notes.md",
+            "git commit -m \"$(cat <<'EOF'\nDocs: never run `herdr server stop`\n\nherdr server stop is refused.\nEOF\n)\"",
+            "cat <<EOF > notes.md\nherdr server stop\npkill herdr\nEOF", "grep -c stop <<< \"herdr server stop\"", "x=1 herdr session list"] { ok(c); }
+        assert_eq!(super::commands("x=a; echo \"$x\" $x ${y} \"$(b c)\""), vec![vec!["x=a"], vec!["b", "c"], vec!["echo", "a", "a", "\u{3}$y", "\u{3}$(…)"]]);
     }
 
     #[test]

@@ -115,8 +115,11 @@ this) ask `herdr-projects guard` before each Bash command (Claude Code's `PreToo
 down every agent at once, this one too: `herdr server stop`, `herdr session stop` or `delete`, `herdr update`,
 `herdr-projects update`, `pkill` or `killall` of herdr, Claude Code or Codex, and `launchctl` or `systemctl` stopping
 herdr. The agent reads why, and is told to ask you to run it yourself. Words are read as the shell reads them: through
-`;`, `&&`, pipes, `$(…)`, `sh -c` and `eval`, past variables set before the command and `sudo`, `env` or `timeout` in
-front of it, while a command that only names one (`grep "herdr server stop"`, a commit message) runs. It is a guard
+`;`, `&&`, pipes, `if`, `then` and `do`, `sh -c` and `eval`, and command substitutions (`$(…)` and backquotes, also
+inside double quotes and in a heredoc that is not quoted), past variables set before the command and `sudo`, `env` or
+`timeout` in front of it. A variable set earlier in the same command line is read for its value (`x=herdr; $x server
+stop` is refused), and a program known only when the line runs (`$HERDR`, `"$(which herdr)"`) is judged as herdr would
+be. A command that only names one (`grep "herdr server stop"`, a commit message, a heredoc's lines) runs. It is a guard
 against a mistake, not a sandbox: an agent that means to can still find a way round it. Codex agents have no guard: a
 hook Codex has not seen stops it at its "Hooks need review" screen, and the board does not answer that screen for you.
 (Upstream Shepherdr #1302, where a task's agent stopped the live server and every agent with it.)
