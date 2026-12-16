@@ -9,7 +9,7 @@
 use super::care::{held_for_you, may_look_after, need_of, stuck_finishing, touches_repo_file, under_way, under_way_count};
 use super::asks::asks;
 use super::record::{change, get as record, key_of, task_rec, words};
-use super::yours::{answers, humans, may_answer, may_send_back, passed_approval, rule as yours_rule, when as yours_when};
+use super::yours::{answers, back_rule, humans, may_answer, may_send_back, passed_approval, rule as yours_rule, when as yours_when};
 use super::turn::{agents_turn, autopilot_turn, caller as coordinator_caller};
 use crate::coordinator::co::Co;
 use crate::err::Res;
@@ -88,7 +88,7 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
                 if !asks(&t) { return refused(&what, &yours_when("tell")); }
             }
             // One of yours it started, at approval after a review that passed: the setting that would open it, as `describe`.
-            if !asks(&t) && humans(&co, &ap, &t) && passed_approval(&t) { return refused(&what, &format!("It may only answer an agent that waits with a question, never a permission prompt. {}", yours_rule("tell"))); }
+            if !asks(&t) && humans(&co, &ap, &t) && passed_approval(&t) { return refused(&what, &format!("It may only answer an agent that waits with a question, never a permission prompt. {}", back_rule())); }
             if !asks(&t) { return refused(&what, "It may only answer an agent that waits with a question, never a permission or approval prompt."); }
             Ok(Some(co))
         }

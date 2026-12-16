@@ -100,7 +100,7 @@ fn a_task_of_yours_in_each_state_with_answer_yours_no_and_yes() {
         if !asks {
             // (this task had no review: at approval it is not one to send back)
             for c in ["tell", "describe"] {
-                assert!(of(&yes, state, c).contains(&format!("It may {c} a task of the human's only while its agent waits with a question, or while it waits at approval after a review that passed, to send it back to work; never at a permission prompt, and the yes stays the human's.")), "{state} {c}: {}", of(&yes, state, c));
+                assert!(of(&yes, state, c).contains(&format!("It may {c} a task of the human's only while its agent waits with a question, or while it waits at approval after a review that passed, to send it back to work; never at a permission prompt.")), "{state} {c}: {}", of(&yes, state, c));
             }
             assert!(!of(&yes, state, "tell").contains("answerYours"), "{state}: the setting is on already");
         }
@@ -239,6 +239,7 @@ fn only_the_human_sets_it_and_only_for_a_coordinator() {
 fn its_rules_say_how_to_use_it() {
     let rules = sw::coordinator::rules_autopilot::autopilot_rules(&Co::project("/tmp/x.sock", "proj"));
     assert!(rules.contains("autopilot.answerYours yes") && rules.contains("re-read the task's latest messages") && rules.contains("tell the human in one line what you sent"), "{rules}");
-    assert!(rules.contains("never answer a permission prompt, never approve a task of the human's"), "{rules}");
-    assert!(rules.contains("waits at approval after a review that passed back to work") && rules.contains("its next stop is reviewed again, and approving and merging it stay the human's"), "{rules}");
+    assert!(rules.contains("never answer a permission prompt, and nothing else of theirs is yours"), "{rules}");
+    assert!(rules.contains("waits at approval after a review that passed back to work") && rules.contains("its next stop goes through the board review again"), "{rules}");
+    assert!(rules.contains("approving and merging a task of the human's that you did not start stay theirs"), "{rules}");
 }

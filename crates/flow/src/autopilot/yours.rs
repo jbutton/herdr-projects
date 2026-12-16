@@ -33,8 +33,11 @@ pub fn may_answer(co: &Co, ap: &Obj, t: &Obj) -> bool { answers(co) && humans(co
 /// pass, a plan to approve or a merge under way is not this.
 pub fn passed_approval(t: &Obj) -> bool { !t.b("archivedAt") && t.s("stage") == "approval" && passed_review(t).is_some() }
 /// May it send this task of yours back to work now, with `describe` and `tell`: the setting is on, and the task waits
-/// at approval after a review that passed. The yes stays yours: the work it sends back is reviewed again first.
+/// at approval after a review that passed. Sending it back gives no yes: the work is reviewed again first.
 pub fn may_send_back(co: &Co, ap: &Obj, t: &Obj) -> bool { answers(co) && humans(co, ap, t) && passed_approval(t) }
+/// Does this wake's `tell` of the task send it back to work now? Then it is no chat (flow/chat.rs): a chat that changed
+/// no code would put the task back at approval under the review it had, which judged the description it had before.
+pub fn sends_back(co: &Co, id: &str) -> bool { find(id).is_ok_and(|t| may_send_back(co, &super::record::get(co), &t)) }
 /// After a `tell` or `describe` of an autopilot turn went through on a task no autopilot added: kept on the task.
 pub fn keep(co: &Co, cmd: &str, id: &str, text: &str) {
     if !["tell", "describe"].contains(&cmd) { return; }
@@ -58,8 +61,11 @@ pub fn sent(t: &Obj) -> Value {
 }
 /// When it may `tell` or `describe` a task of the human's, and what never opens to it.
 const WHILE: &str = "only while its agent waits with a question, or while it waits at approval after a review that passed, to send it back to work";
-const NEVER: &str = "never at a permission prompt, and the yes stays the human's";
+const NEVER: &str = "never at a permission prompt";
 /// The rule a refused `tell` or `describe` of a task of yours names, with the setting that would allow it.
 pub fn rule(what: &str) -> String { format!("It may {what} a task of the human's {WHILE} ({ANSWER} yes would allow it); {NEVER}.") }
 /// The same rule, with the setting on: the task is in no state it may touch now.
 pub fn when(what: &str) -> String { format!("It may {what} a task of the human's {WHILE}; {NEVER}.") }
+/// The part of the rule a task of yours it looks after (one it started) is refused by at approval: its questions it
+/// answers whatever the setting says.
+pub fn back_rule() -> String { format!("To send a task of the human's back to work while it waits at approval after a review that passed, {ANSWER} yes would allow it.") }
