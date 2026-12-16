@@ -9,7 +9,7 @@
 pub mod config;
 pub mod found;
 pub mod skill_text;
-pub use config::{add_block, block_text, board_key, board_presses, check_key, herdr_config, offers, refresh_sidebar, remove_blocks, remove_popups};
+pub use config::{add_block, block_text, board_key, board_presses, check_key, herdr_config, offers, refresh_sidebar, remove_blocks, remove_popups, sidebar_switched};
 
 use crate::agents::{adapter::skill_dir, installed::installed, kinds::KIND_NAMES};
 use crate::json::*;

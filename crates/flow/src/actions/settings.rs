@@ -46,6 +46,8 @@ pub fn settings_command(cmd: &str, pos: &[String], w: &Where, value: Option<Valu
         }
         set_value(name, &v, &scope)?
     } else { unset_value(name, &scope)? };
+    // herdr's sidebar follows at once: only the board's own block of its config, rewritten (extras/config.rs).
+    let sidebar = if r.name == crate::flow::sidebar_waits::SETTING { crate::extras::sidebar_switched() } else { String::new() };
     let fresh = task.as_ref().and_then(|t| get(t.s("id")));
     let scope2 = match &fresh { Some(t) => Scope::task(t), None => scope.clone() };
     let row = rows(&scope2).into_iter().find(|x| x.name == r.name);
@@ -56,6 +58,7 @@ pub fn settings_command(cmd: &str, pos: &[String], w: &Where, value: Option<Valu
         note = if r.place == "file" { format!("A repo always has a key: {r2} is back to the one its own file says.") }
             else { format!("A repo always has a key: {r2} is back to the one the board made from its name. Another: herdr-projects set repo.key <KEY> --repo {r2}") };
     }
+    if !sidebar.is_empty() { note = [note, sidebar].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"); }
     let text = format!("{}{place}: {}  ({}){}", r.name, say(&r.value), r.from, if note.is_empty() { String::new() } else { format!("\n{note}") });
     let mut j = obj(json!({ "name": r.name, "value": r.value, "from": r.from }));
     if !note.is_empty() { j.put("note", note); }

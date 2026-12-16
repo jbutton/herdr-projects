@@ -20,12 +20,20 @@ fn end(what: &str) -> String { format!("# <<< herdr-projects {what}") }
 fn block(what: &str, arg: &str) -> String {
     match what {
         "key" => format!("[[keys.command]]\nkey = \"{arg}\"\ntype = \"plugin_action\"\ncommand = \"herdr-projects.open\"\ndescription = \"work board\""),
-        // Row 1: herdr's dot, the machine where there is more than one, and the space's name, which for a task is its
-        // number and title (flow/sidebar.rs); the tab's name too, but not a task's own tabs. Row 2: who is on it and
-        // where it stands, after the turning mark of whoever works (flow/sidebar_spin.rs). Row 3: what it says, its
-        // percent and time left.
-        _ => format!("[ui.sidebar.agents]\nrows = [[\"state_icon\", \"machine\", \"workspace\", {{ token = \"tab\", rules = [{{ equals = \"{AGENT_TAB}\", hide = true }}, {{ starts_with = \"Reviewer #\", hide = true }}] }}], [{}, \"agent\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]]\n\n[ui.sidebar.spaces]\nrows = [[\"state_icon\", \"workspace\"], [\"branch\", \"git_status\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]]", crate::flow::sidebar_spin::row_value()),
+        _ => sidebar_block(crate::flow::sidebar_waits::on()),
     }
+}
+/// The sidebar's rows. Row 1: herdr's dot, the machine where there is more than one, and the space's name, which for a
+/// task is its number and title (flow/sidebar.rs); the tab's name too, but not a task's own tabs. Row 2: who is on it
+/// and where it stands, after the turning mark of whoever works (flow/sidebar_spin.rs). Row 3: what it says, its
+/// percent and time left. `agents` (`board.sidebar agents`): then the waiting list's rows, drawn only under the
+/// Coordinator's entry (flow/sidebar_waits.rs), and each space cut to its one first row, as herdr has no way to hide
+/// the spaces. Otherwise the rows are today's, byte for byte.
+fn sidebar_block(agents: bool) -> String {
+    let (waits, spaces) = if agents {
+        (format!(", {}", crate::flow::sidebar_waits::rows_value(&crate::flow::sidebar_spin::queue_hex())), "[[\"state_icon\", \"workspace\"]]".to_string())
+    } else { (String::new(), "[[\"state_icon\", \"workspace\"], [\"branch\", \"git_status\"], [{ token = \"$summary\", dim = true }, \"$progress\"]]".to_string()) };
+    format!("[ui.sidebar.agents]\nrows = [[\"state_icon\", \"machine\", \"workspace\", {{ token = \"tab\", rules = [{{ equals = \"{AGENT_TAB}\", hide = true }}, {{ starts_with = \"Reviewer #\", hide = true }}] }}], [{}, \"agent\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]{waits}]\n\n[ui.sidebar.spaces]\nrows = {spaces}", crate::flow::sidebar_spin::row_value())
 }
 pub fn block_text(what: &str, arg: &str) -> String { format!("{}\n{}\n{}", begin(what), block(what, arg), end(what)) }
 fn read() -> String { std::fs::read_to_string(herdr_config()).unwrap_or_default() }
@@ -122,6 +130,17 @@ pub fn refresh_sidebar() -> bool {
         if regex::Regex::new(r#""status":\s*"failed""#).unwrap().is_match(&r) { let _ = std::fs::write(&file, &text); let _ = launch(None, &["server".into(), "reload-config".into()], "", 15000); return Ok(false); }
         Ok(true)
     }).unwrap_or(false)
+}
+/// `board.sidebar` was set or unset: the plugin's own sidebar block brought to it at once (`refresh_sidebar`), and
+/// what came of it in words. Rows the user wrote themselves are never touched: they are told what to add.
+pub fn sidebar_switched() -> String {
+    let (file, text) = (tilde(&herdr_config().display().to_string()), read());
+    if !text.contains(&begin("sidebar")) {
+        if has_sidebar(&text) { return format!("Your own sidebar rows in {file} are kept. To change them by hand, merge these in, then run: herdr server reload-config\n\n{}", block("sidebar", "")); }
+        return format!("The board's sidebar rows are not in {file} (taken out, or turned down at the first run), so herdr's sidebar does not change.");
+    }
+    if refresh_sidebar() { return format!("herdr's sidebar changed: the board's block in {file} rewritten, the file before it kept as {file}.bak-herdr-projects."); }
+    if text.contains(&block_text("sidebar", "")) { String::new() } else { format!("The board's block in {file} could not be rewritten: it comes up to date when herdr starts or the board opens.") }
 }
 /// An earlier version offered to turn on herdr's notification pop-ups. The plugin raises none now, so the block it
 /// wrote for that is taken out again, at herdr's start and when the board opens.

@@ -70,6 +70,13 @@ pub fn turn(socket: &str, pane: &str, spin: Option<Spin>, now: i64) {
 }
 /// Forgets a pane: its mark was taken off with everything else the board wrote there.
 pub fn forget(socket: &str, pane: &str) { LAST.lock().unwrap_or_else(|e| e.into_inner()).remove(&format!("{socket}|{pane}")); }
+/// The queue's magenta as herdr takes a colour (`#rrggbb`), for the waiting list's rows (flow/sidebar_waits.rs), or ""
+/// where the theme cannot name it.
+pub fn queue_hex() -> String {
+    use crate::board::theme::{read_config, resolve, Seen};
+    let want = crate::store::settings::lookup::setting("board.theme", None).as_str().unwrap_or("herdr").to_string();
+    resolve(&read_config(), None, &want, Seen::default()).pal.queue.drawn().map(|x| format!("#{x:06x}")).unwrap_or_default()
+}
 /// The mark as a value of herdr's row (`[ui.sidebar.agents]` in the config block): each frame coloured by a rule on its
 /// own text, the agent's in the theme's yellow and bold, the board's in its light grey, the waiting clock in the queue's
 /// magenta, as on the board. herdr takes

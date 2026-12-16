@@ -219,3 +219,8 @@ each. This copy makes no version tags yet, so the list is one section.
   stop goes through the board review again, also when it changed no code, and approving and merging a task of yours it
   did not start stay yours. A permission prompt, a review that did not pass and a task outside its area stay refused.
   ([#68](https://github.com/jbutton/herdr-projects/pull/68), [your tasks' questions](docs/autopilot.md#your-tasks-questions))
+- An agents view of Herdr's sidebar, off unless you turn it on (`herdr-projects set board.sidebar agents`): under the
+  Coordinator's entry, the tasks that start later by themselves, each with an hourglass and when it starts
+  (`⏳ ABC-7 starts 14:25 · 5B re-review`), soonest first, and each space cut to one line. Switching rewrites only the
+  board's own block of Herdr's config; unset, the sidebar is as before. ([#69](https://github.com/jbutton/herdr-projects/pull/69),
+  [the agents view](docs/sidebar.md#the-agents-view))
