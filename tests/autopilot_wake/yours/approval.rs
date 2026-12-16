@@ -100,3 +100,42 @@ fn with_yes_a_permission_prompt_a_review_that_did_not_pass_and_a_task_outside_it
     for r in verdicts(&passed) { assert!(r.contains("autopilot.answerYours yes would allow it"), "{r}"); }
     in_pane(&w, "");
 }
+
+#[test]
+fn a_task_of_yours_it_started_under_scope_all_names_answer_yours_when_its_tell_at_approval_is_refused() {
+    let w = reviewed_world();
+    let id = yours_reviewed(&w, "Started by it", passes());
+    let co = in_wake(&w, &["--autopilot.scope", "all"]);
+    // as a wake under `autopilot.scope all` that started it: one it looks after
+    sw::autopilot::record::change(&co, |ap, _| { sw::autopilot::record::own_task(ap, &id, "started", sw::clock::now()); sw::autopilot::record::with_task(ap, &id, |r| { r.put("started", true); }); true }).unwrap();
+    // `no`: the tell and the describe both name the setting that would allow them
+    for (c, r) in ["describe", "tell"].iter().zip(verdicts(&id)) {
+        assert!(r.starts_with(&format!("Refused in an autopilot wake: {c} {id}.")) && r.contains("autopilot.answerYours yes would allow it"), "{r}");
+    }
+    assert!(!verdict(&["tell", &id, "Make f say v2."]).contains("never a permission or approval prompt"));
+    answer_yours(&w, &co, "yes");
+    assert_eq!(verdicts(&id), ["ok", "ok"]);
+    in_pane(&w, "");
+}
+
+#[test]
+fn autopilot_show_lists_a_task_added_in_the_humans_turn_that_passed_review_as_one_it_may_send_back_under_yes() {
+    let w = reviewed_world();
+    let passed = yours_reviewed(&w, "Passed review", passes());
+    let failed = yours_reviewed(&w, "Failed review", fails());
+    // both added by this coordinator in a turn of the human's
+    for id in [&passed, &failed] { sw::store::tasks::set(id, json!({ "coordinator": "project:proj" })).unwrap(); }
+    let co = in_wake(&w, &[]);
+    let line = |show: &str, start: &str| show.lines().find(|l| l.starts_with(start)).map(str::to_string).unwrap_or_default();
+    let ended = "Review ended, added in the human's turn (read it and tell the human; not yours to act on):";
+    let back = "Review passed, added in the human's turn (autopilot.answerYours yes:";
+    // `no`: not its to act on
+    let show = ok(&["autopilot", "show", "--project", "proj"]);
+    assert!(line(&show, ended).contains(&short(&passed)) && line(&show, back).is_empty(), "{show}");
+    // `yes`: the one that passed is its to send back, and only that one
+    answer_yours(&w, &co, "yes");
+    let show = ok(&["autopilot", "show", "--project", "proj"]);
+    assert!(line(&show, back).contains(&short(&passed)) && !line(&show, back).contains(&short(&failed)), "{show}");
+    assert!(!line(&show, ended).contains(&short(&passed)), "{show}");
+    in_pane(&w, "");
+}

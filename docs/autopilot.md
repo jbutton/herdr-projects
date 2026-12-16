@@ -240,9 +240,10 @@ setting that would allow it.
   `autopilot.mayChange` does not allow is not applied, and the answer names it. With `autopilot.startAtOnce yes` it starts
   at once, or after one of its own tasks.
 - **`delegate`** its own tasks, and under `autopilot.scope all` your to-do tasks in its area, on its own machine.
-- **`tell`** the agent of a task it may look after that asks a question; never into a permission or approval prompt.
-  Under `autopilot.answerYours yes`, also the agent of a task of yours that waits with a question, or that waits at
-  approval after a review that passed, which the `tell` sends back to work (below).
+- **`tell`** the agent of a task it may look after that asks a question; never into a permission prompt, and into an
+  approval prompt only as `autopilot.answerYours yes` allows below. Under `autopilot.answerYours yes`, also the agent
+  of a task of yours that waits with a question, or that waits at approval after a review that passed, which the
+  `tell` sends back to work (below).
 - **`describe`** its own tasks, and under `autopilot.answerYours yes` a task of yours it may so `tell`.
 - **`retry`** a task it may look after, at most `autopilot.retries` times. Answering a question uses no retry. Never a
   task that was stopped: carrying that on is yours ([a stop holds the whole agent](stopping.md)).
@@ -306,9 +307,13 @@ rests at a question after every turn, and that conversation is yours ([chat-only
   the words, and works on. Its next stop goes through the board review again, as when you chat with a finished task
   ([chatting with a finished task](how-work-gets-done.md#chatting-with-a-finished-task-re-reviews-only-what-changed)):
   a change is reviewed once the agent has been at rest for `review.afterChat`, and a turn that changed no code puts the
-  task back at approval with the review it had. Either way it then waits for your yes: approving and merging stay
-  yours, and its `approve` of your task is refused, also under `autopilot.approve yes`. A task at approval whose last
-  review did not pass, or that had none, stays refused.
+  task back at approval with the review it had. Either way it then waits at approval again. A wake never approves a
+  task of yours that it did not start, also under `autopilot.approve yes`; for one it started under `autopilot.scope
+  all`, `autopilot.approve` and `autopilot.scope` decide, as they do without this setting. A task at approval whose
+  last review did not pass, or that had none, stays refused.
+- **A task you asked it for is listed too.** In a wake, `autopilot show` lists a task it added in a turn of yours whose
+  review passed under `Review passed, added in the human's turn`, as one it may send back; one whose review failed
+  stays under `Review ended`, not its to act on.
 - **You can see it.** `autopilot show` says `May touch: its own tasks, and answers the questions of your tasks or sends
   back one that passed review`, and lists your tasks that wait with a question. Each `tell` and `describe` it sent a
   task of yours is kept on that task, newest last, under `sentByAutopilot` in `details <id>`: when, whose autopilot,
