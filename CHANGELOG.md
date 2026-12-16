@@ -222,5 +222,5 @@ each. This copy makes no version tags yet, so the list is one section.
 - An agents view of Herdr's sidebar, off unless you turn it on (`herdr-projects set board.sidebar agents`): under the
   Coordinator's entry, the tasks that start later by themselves, each with an hourglass and when it starts
   (`⏳ ABC-7 starts 14:25 · 5B re-review`), soonest first, and each space cut to one line. Switching rewrites only the
-  board's own block of Herdr's config; unset, the sidebar is as before. ([#PR](https://github.com/jbutton/herdr-projects/pull/PR),
+  board's own block of Herdr's config; unset, the sidebar is as before. ([#69](https://github.com/jbutton/herdr-projects/pull/69),
   [the agents view](docs/sidebar.md#the-agents-view))
