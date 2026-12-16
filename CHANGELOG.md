@@ -214,3 +214,8 @@ each. This copy makes no version tags yet, so the list is one section.
   or Codex) and tells the agent to ask you. A command that only names one still runs. Codex agents have none yet.
   ([#67](https://github.com/jbutton/herdr-projects/pull/67),
   [how work gets done](docs/how-work-gets-done.md#the-guard-on-an-agents-shell-commands))
+- Under `autopilot.answerYours yes`, a wake may also send a task of yours back to work while it waits at approval after
+  a review that passed: `describe` gives it a new description and `tell` sends its agent back to work with it. Its next
+  stop goes through the board review again, and approving and merging stay yours. A permission prompt, a review that
+  did not pass and a task outside its area stay refused. ([#68](https://github.com/jbutton/herdr-projects/pull/68),
+  [your tasks' questions](docs/autopilot.md#your-tasks-questions))
