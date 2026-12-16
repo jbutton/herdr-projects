@@ -17,6 +17,9 @@ use sw::shown::row_says::{row_fields, sentence};
 use sw::shown::states::as_row;
 use sw::store::settings::lookup::Scope;
 
+/// The agents view: the waiting list and its config block (`board.sidebar agents`).
+mod agents_view;
+
 fn plain_words(s: &str) -> String { s.split_whitespace().collect::<Vec<_>>().join(" ") }
 fn with(base: &Obj, more: Value) -> Obj { let mut o = base.clone(); for (k, v) in more.as_object().unwrap() { o.insert(k.clone(), v.clone()); } o }
 fn entry(t: &Obj) -> Entry { entry_of(t, "", sw::clock::now()) }

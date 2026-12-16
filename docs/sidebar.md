@@ -98,6 +98,46 @@ when the row has no numbers.
   coordinator's pane or space is never a task's, whatever the task's old link says. After herdr restarts, the pane is
   the task's again once herdr shows the task's agent running in its new terminal.
 
+## The agents view
+
+**`board.sidebar agents` puts the agents first and lists the tasks that start later.** Off by default
+(`board.sidebar default`): the sidebar stays exactly as above.
+
+```
+ ○ Coordinator
+   Coordinator · idle
+   ⏳ ABC-9 slot Q#1 · Bump the CI image
+   ⏳ ABC-7 starts 14:25 · 5B re-review
+   ⏳ ABC-10 usage resets 17:00 · Translate the docs
+   ⏳ ABC-8 after ABC-7 · 5C deep review
+```
+
+- **Under the Coordinator's entry**, one line per task of this machine that waits to start by itself: for its run
+  window (`starts 14:25`, or `continues 22:00` for one paused at its window's end), for other tasks (`after ABC-7`),
+  for its usage window under `usage.extra defer` (`usage resets 17:00`), or for a free slot under `board.agents`
+  (`slot Q#1`). The words are the board row's own, cut short. A task that waits for you is not in it: the board says
+  that one.
+- **Soonest first**: a free slot first (it starts as soon as one is free), then by the time each starts, and tasks that
+  wait for other tasks last. At most eight lines; the eighth says how many more wait.
+- **Within a tick**: a task shows the second after it is delegated and goes the second after its agent starts. Each
+  write lives a minute and a half and is written again every half minute, so after Herdr restarts the list comes back,
+  and once nothing ticks (the board and its keeper closed) it goes by itself.
+- **The time comes before the title**: Herdr cuts a row at its end, so a narrow sidebar cuts the title and keeps when it
+  starts. `sidebar_width = 32` under `[ui]` in Herdr's config shows more of each line.
+- **Each space is cut to its one first line** (its dot and its name). Herdr 0.9.3 cannot hide the spaces part, nor set
+  how high it is: drag the line between the two parts up once, and Herdr keeps it there.
+- **Switching** (`herdr-projects set board.sidebar agents`, `herdr-projects unset board.sidebar`) rewrites only the
+  board's own block in Herdr's config, between its marker lines, after a copy of the file
+  (`config.toml.bak-herdr-projects`), and tells Herdr to reload: unset gives back the block as it was, byte for byte.
+  Sidebar rows you wrote yourself are never touched: the board says what to add to them instead. `remove-extras` takes
+  the block out as before.
+- **Other plugins**: the list is a few more rows on the Coordinator's entry, nothing else. A plugin that sorts or
+  filters the agents (herdr-snooze's priority, grouped and snoozed modes) works as before; while it hides the
+  Coordinator, the list is hidden with it.
+- How: the block adds rows `$wait1` … `$wait8`, coloured as the board colours a waiting task; only the Coordinator's
+  pane has values for them, and Herdr draws no row whose values are all unset
+  (`crates/flow/src/flow/sidebar_waits.rs`).
+
 ## With and without the plugin's sidebar rows
 
 Herdr's default sidebar shows a space's name, the tab's name and the agent's shown name, and no custom value. So:
@@ -135,6 +175,9 @@ entry: its space, its tab, its name.
   config; a named colour (`yellow`) is refused. The plugin's rows colour the turning mark's frames and dim the
   Coordinator's message, as the board greys it.
 - **No bar.** The percent and time to go are there; the row's bar is not.
+- **No rows of the board's own, and no hiding the spaces.** A row is always an agent's or a space's: the
+  [agents view](#the-agents-view)'s waiting list hangs under the Coordinator's entry, and its spaces part keeps its
+  place, each space cut to one line.
 - **Not in the collapsed sidebar or a phone-width window.** Those keep Herdr's own compact layouts, which sidebar rows do
   not change (Herdr's configuration page says so; not tried here).
 - **Another machine's tasks** are written by the plugin on that machine, into that machine's Herdr. They show here when

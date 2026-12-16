@@ -131,6 +131,7 @@ pub fn tick_once(socket: &str, watch: bool) -> Option<Vec<Obj>> {
         housekeeping(socket, Force::No);
         let rs = board_for(socket);
         sync_sidebar(&rs, Some(socket), now());
+        crate::flow::sidebar_waits::tell_waits(&rs, socket, now()); // the waiting list, only with board.sidebar agents
         let every: Vec<Obj> = rs.iter().flat_map(|t| std::iter::once(t.clone()).chain(t.arr("tries").iter().filter_map(|x| x.as_object().cloned()))).collect();
         refresh_said(&every, now());
         // A run at its time limit is stopped; a raised limit carries on (limits/tick.rs).

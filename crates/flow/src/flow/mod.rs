@@ -9,6 +9,7 @@ pub mod send;
 pub mod sidebar;
 pub mod sidebar_entry;
 pub mod sidebar_spin;
+pub mod sidebar_waits;
 pub mod spaces;
 pub mod tabs;
 pub mod talk;
