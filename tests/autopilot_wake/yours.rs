@@ -1,9 +1,10 @@
 //! A coordinator on autopilot and the questions of your tasks (`autopilot.answerYours`): with `yes`, a wake's turn,
 //! and the turns after it until you type, may `tell` a task of yours in its area that waits with a question and
-//! `describe` it, each kept on the task as autopilot's (`details`); never a permission or approval prompt, and nothing
-//! else of yours. With `no` every such command is refused as before, and the refusal names the setting. Its own tasks
-//! are the same either way. `autopilot show` says it, and the setting is the human's: a coordinator's own, never a
-//! task's or a repo's, and never set by a task's agent or in a wake.
+//! `describe` it, each kept on the task as autopilot's (`details`); also one that waits at approval after a review that
+//! passed, to send it back to work (approval.rs); never a permission prompt, never the yes, and nothing else of yours.
+//! With `no` every such command is refused as before, and the refusal names the setting. Its own tasks are the same
+//! either way. `autopilot show` says it, and the setting is the human's: a coordinator's own, never a task's or a
+//! repo's, and never set by a task's agent or in a wake.
 use crate::common;
 use common::pilot::*;
 use common::*;
@@ -13,6 +14,8 @@ use sw::json::*;
 
 /// The turns after a wake: a helper's news, then your message.
 mod after;
+/// A task of yours at approval after a review that passed: sent back to work, reviewed again, never approved.
+mod approval;
 
 /// The states a task is put in, each by name.
 fn states() -> Vec<(&'static str, Value)> {
@@ -95,8 +98,10 @@ fn a_task_of_yours_in_each_state_with_answer_yours_no_and_yes() {
         assert_eq!(of(&yes, state, "tell") == "ok", asks, "{state}: {}", of(&yes, state, "tell"));
         assert_eq!(of(&yes, state, "describe") == "ok", asks, "{state}: {}", of(&yes, state, "describe"));
         if !asks {
-            assert!(of(&yes, state, "tell").contains("It may only answer an agent that waits with a question, never a permission or approval prompt."), "{state}");
-            assert!(of(&yes, state, "describe").contains("only while its agent waits with a question, never at a permission or approval prompt"), "{state}");
+            // (this task had no review: at approval it is not one to send back)
+            for c in ["tell", "describe"] {
+                assert!(of(&yes, state, c).contains(&format!("It may {c} a task of the human's only while its agent waits with a question, or while it waits at approval after a review that passed, to send it back to work; never at a permission prompt.")), "{state} {c}: {}", of(&yes, state, c));
+            }
             assert!(!of(&yes, state, "tell").contains("answerYours"), "{state}: the setting is on already");
         }
         for c in ["approve", "retry", "stop"] { assert_eq!(of(&yes, state, c), of(&no, state, c), "{state} {c}"); }
@@ -234,5 +239,7 @@ fn only_the_human_sets_it_and_only_for_a_coordinator() {
 fn its_rules_say_how_to_use_it() {
     let rules = sw::coordinator::rules_autopilot::autopilot_rules(&Co::project("/tmp/x.sock", "proj"));
     assert!(rules.contains("autopilot.answerYours yes") && rules.contains("re-read the task's latest messages") && rules.contains("tell the human in one line what you sent"), "{rules}");
-    assert!(rules.contains("never answer a permission or approval prompt"), "{rules}");
+    assert!(rules.contains("never answer a permission prompt, and nothing else of theirs is yours"), "{rules}");
+    assert!(rules.contains("waits at approval after a review that passed back to work") && rules.contains("its next stop goes through the board review again"), "{rules}");
+    assert!(rules.contains("approving and merging a task of the human's that you did not start stay theirs"), "{rules}");
 }

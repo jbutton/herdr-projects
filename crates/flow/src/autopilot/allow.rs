@@ -1,14 +1,15 @@
 //! What the board allows, by who runs a command. In an autopilot turn, only the allow-list goes through, each within
 //! its settings: reads, `add` (add.rs), `delegate`, `tell`, `describe`, `retry`, `finish`, `stop`, `archive`, `approve`
 //! and `autopilot off` (`autopilot on` for others only under `autopilot.switchOthers yes`, with their saved goal and
-//! settings); `tell` and `describe` of a task of yours that waits with a question only under `autopilot.answerYours yes`
-//! (yours.rs). Everything else is refused, with the rule and the setting that would allow it. A task's agent or reviewer can never switch
-//! autopilot nor write a coordinator's setting, and those of a task autopilot added may write nothing on the board but
-//! `report` on their own task. A coordinator's turn a task's agent started is held to the same about autopilot.
+//! settings); `tell` and `describe` of a task of yours that waits with a question, or at approval after a review that
+//! passed, only under `autopilot.answerYours yes` (yours.rs). Everything else is refused, with the rule and the setting
+//! that would allow it. A task's agent or reviewer can never switch autopilot nor write a coordinator's setting, and
+//! those of a task autopilot added may write nothing on the board but `report` on their own task. A coordinator's turn
+//! a task's agent started is held to the same about autopilot.
 use super::care::{held_for_you, may_look_after, need_of, stuck_finishing, touches_repo_file, under_way, under_way_count};
 use super::asks::asks;
 use super::record::{change, get as record, key_of, task_rec, words};
-use super::yours::{answers, humans, may_answer, rule as yours_rule};
+use super::yours::{answers, back_rule, humans, may_answer, may_send_back, passed_approval, rule as yours_rule, when as yours_when};
 use super::turn::{agents_turn, autopilot_turn, caller as coordinator_caller};
 use crate::coordinator::co::Co;
 use crate::err::Res;
@@ -75,14 +76,19 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
             if let Some(n) = named.iter().find(|n| !crate::store::settings::pilot_values::may_change(&may, n)) { return refused(&format!("delegate {} --{n}", t.s("id")), "It may give a task only the settings autopilot.mayChange allows, and never merge.*, limit.* or autopilot.*."); }
             Ok(Some(co))
         }
-        // A task of yours (not one it looks after) only under `autopilot.answerYours yes` (yours.rs).
+        // A task of yours only under `autopilot.answerYours yes`: one at approval after a review that passed, which the
+        // tell sends back to work, and (when it does not look after it) one that asks (yours.rs).
         "tell" => {
             let t = task()?;
             let what = format!("tell {}", t.s("id"));
+            if may_send_back(&co, &ap, &t) { return Ok(Some(co)); }
             if !may_look_after(&ap, &t) {
                 if !humans(&co, &ap, &t) { return refused(&what, "It may only talk to the agents of tasks it may look after."); }
-                if !answers(&co) { return refused(&what, &format!("It may only talk to the agents of tasks it may look after. {}", yours_rule("answer"))); }
+                if !answers(&co) { return refused(&what, &format!("It may only talk to the agents of tasks it may look after. {}", yours_rule("tell"))); }
+                if !asks(&t) { return refused(&what, &yours_when("tell")); }
             }
+            // One of yours it started, at approval after a review that passed: the setting that would open it, as `describe`.
+            if !asks(&t) && humans(&co, &ap, &t) && passed_approval(&t) { return refused(&what, &format!("It may only answer an agent that waits with a question, never a permission prompt. {}", back_rule())); }
             if !asks(&t) { return refused(&what, "It may only answer an agent that waits with a question, never a permission or approval prompt."); }
             Ok(Some(co))
         }
@@ -92,9 +98,9 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
             let what = format!("describe {}", t.s("id"));
             if left(&t) { return refused(&what, "That task is left to the human now."); }
             let own = task_rec(&ap, t.s("id")).map(|r| r.s("by") == "added").unwrap_or(false);
-            if own || may_answer(&co, &ap, &t) { return Ok(Some(co)); }
+            if own || may_answer(&co, &ap, &t) || may_send_back(&co, &ap, &t) { return Ok(Some(co)); }
             if !humans(&co, &ap, &t) { return refused(&what, "It may describe only the tasks it added."); }
-            if answers(&co) { return refused(&what, "It may describe a task of the human's only while its agent waits with a question, never at a permission or approval prompt."); }
+            if answers(&co) { return refused(&what, &yours_when("describe")); }
             refused(&what, &format!("It may describe only the tasks it added. {}", yours_rule("describe")))
         }
         "retry" => {

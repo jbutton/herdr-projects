@@ -52,8 +52,12 @@ fn show(co: &Co) -> (Value, String) {
     let answer: Vec<String> = board.iter().filter(|t| may(t)).map(|t| tag(t.s("id"))).collect();
     if !answer.is_empty() { said.push(format!("The human's tasks that wait with a question (autopilot.answerYours yes: yours to answer once decided; re-read each first, then tell the human in one line what you sent): {}", answer.join(", "))); }
     // The same for a review's end of such a task (reviewed.rs).
-    let ended: Vec<String> = super::reviewed::of_your_turn(co, &ap, &board).into_iter().map(|(id, w)| format!("{} ({w})", tag(&id))).collect();
-    if !ended.is_empty() { said.push(format!("Review ended, added in the human's turn (read it and tell the human; not yours to act on): {}", ended.join(", "))); }
+    // One that passed and that `autopilot.answerYours yes` lets it send back to work is listed apart (yours.rs).
+    let back = |id: &str| board.iter().any(|t| t.s("id") == id && super::yours::may_send_back(co, &ap, t));
+    let (sendable, ended): (Vec<_>, Vec<_>) = super::reviewed::of_your_turn(co, &ap, &board).into_iter().partition(|(id, _)| back(id));
+    let said_of = |l: Vec<(String, String)>| l.into_iter().map(|(id, w)| format!("{} ({w})", tag(&id))).collect::<Vec<_>>().join(", ");
+    if !ended.is_empty() { said.push(format!("Review ended, added in the human's turn (read it and tell the human; not yours to act on): {}", said_of(ended))); }
+    if !sendable.is_empty() { said.push(format!("Review passed, added in the human's turn (autopilot.answerYours yes: yours to send back to work with describe and tell once you decided it must change, never to approve; re-read each first, then tell the human in one line what you sent): {}", said_of(sendable))); }
     said.extend(super::shown::settings_of(co).into_iter().map(|(l, x, _)| format!("{l}: {x}")));
     (v, said.join("\n"))
 }

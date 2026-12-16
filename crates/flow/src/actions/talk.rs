@@ -21,9 +21,13 @@ use crate::store::tasks::{assert_unarchived, find, get, update, Change, Task};
 
 /// Words a person typed for a task's agent (`by`: "you", or "coordinator"): noted as theirs, so its conversation says
 /// who said them, then told; once told, kept whole for its reviewers (finish/told_later.rs).
-pub fn reply(id: &str, text: &str, by: &str) -> Res<Said> {
+pub fn reply(id: &str, text: &str, by: &str) -> Res<Said> { reply_as(id, text, by, true) }
+/// `reply`, and whether these words are a chat (`tell_as`). A coordinator's autopilot that sends a task of yours back
+/// to work from approval says no: its next stop goes through the finish line, and the board review, whatever it changed
+/// (autopilot/yours.rs).
+pub fn reply_as(id: &str, text: &str, by: &str, chat: bool) -> Res<Said> {
     if let Ok(t) = find(id) { crate::store::said_by::note_person(t.s("id"), by, text.trim()); }
-    let out = tell_as(id, text, false, true)?;
+    let out = tell_as(id, text, false, chat)?;
     crate::store::said_by::note_told(out.task.s("id"), by, text);
     Ok(out)
 }

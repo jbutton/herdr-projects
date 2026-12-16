@@ -50,7 +50,7 @@ fn after_a_helpers_news_the_turn_is_the_wakes_and_answers_your_question_only_und
     assert_eq!(verdict(&["describe", &id, "Rebuild it."]), "ok");
     for c in ["approve", "retry", "stop"] { assert!(verdict(&[c, &id]).starts_with("Refused in an autopilot wake"), "{c}"); }
     sw::store::tasks::set(&id, json!({ "stage": "asks", "kind": "permission", "msg": "Allow it?" })).unwrap();
-    assert!(verdict(&tell).contains("never a permission or approval prompt"));
+    assert!(verdict(&tell).contains("never at a permission prompt"));
     // your message: the rest of the turn is yours, and nothing in it is refused as the wake's
     saved(&co, &[typed("leave that one, I'll look myself")]);
     assert!(!sw::autopilot::turn::autopilot_turn(&co));

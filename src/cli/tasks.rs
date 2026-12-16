@@ -124,7 +124,12 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
             let (t, msg) = crate::after::change::change(&need(1, "an id")?, refs)?;
             (shown_of(t.s("id")), msg)
         }
-        "tell" => { let id = need(1, "an id")?; need(2, "the text")?; said(talk::reply(&id, &rest(2), talk::asker())?) }
+        "tell" => {
+            let id = need(1, "an id")?; need(2, "the text")?;
+            // A wake sending a task of yours back to work from approval: no chat, so it is reviewed again (autopilot/yours.rs).
+            let back = pilot.as_ref().is_some_and(|co| crate::autopilot::yours::sends_back(co, &id));
+            said(talk::reply_as(&id, &rest(2), talk::asker(), !back)?)
+        }
         "stop" => { let s = talk::stop_with(&need(1, "an id")?, flags.b("end"))?; (shown_of(s.task.s("id")), talk::stopped(&format!("{}: stopped", s.task.s("id")), &s.msg)) }
         "start" => { let t = filing::start_human(&need(1, "an id")?)?; (shown_of(t.s("id")), format!("{}: in progress", t.s("id"))) }
         "pick" => said(crate::attempts::settle::pick(&need(1, "an id")?, &pos.get(2).cloned().unwrap_or_default())?),
