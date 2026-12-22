@@ -106,7 +106,7 @@ pub fn status(k: &mut Kit, c: &Ctx, r: &Obj) -> (usize, Top, usize, String) {
         k.alert(Ink::Red, &heading, &format!("{title}{next}"), &[("Next step", if f.b("next") { f.t("next") } else { "Find the cause and fix it.".into() }), ("Details", f.t("detail"))]);
     } else if r.s("state") == "blocked" && r.s("stage") == "approval" && r.b("syncBlocked") {
         let said = r.at("syncBlocked").t("detail");
-        k.alert(Ink::Peach, "Behind main", &format!("Cannot be approved yet: {}. The board keeps trying to bring it up to date.", r.at("syncBlocked").s("why")), &if said.is_empty() { vec![] } else { vec![("Details", said)] });
+        k.alert(Ink::Peach, "Behind main", &crate::sync::not_approvable(r.at("syncBlocked"), "Cannot be approved yet"), &if said.is_empty() { vec![] } else { vec![("Details", said)] });
     } else if failed_review(r) {
         let tally = review_tally(r);
         // Landed through code review on GitHub (`merge.by none`): no merge anyway is offered.

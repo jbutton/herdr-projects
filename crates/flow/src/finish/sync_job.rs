@@ -24,7 +24,9 @@ pub fn sync_job(id: &str, force: bool) {
         let mut why = String::new();
         let mut r: Option<sync::Synced> = None;
         // Held before its push and review: the rest of the line is still to run, so main is really merged in then.
-        if sync::probe::only_at_approve(&t) && !t.at("syncBlocked").b("rerun") { r = Some(sync::test_main(&t, &tree)); }
+        if sync::probe::only_at_approve(&t) && !t.at("syncBlocked").b("rerun") { r = Some(sync::test_main(&t, &tree)).filter(|r| r.status != "gone"); }
+        // A base that was merged and deleted has nothing to test: the task moves now, under `merge.sync approve` too.
+        if r.is_some() {}
         else if branch_of(tp) != t.s("branch") { why = format!("its worktree is not on its own branch {}", t.s("branch")); }
         else if !flow::git::dirty(tp).is_empty() { why = "its worktree has unsaved files".into(); }
         else if t.b("reviewedHead") && flow::git::head_of(tp) != t.s("reviewedHead") { why = "its branch changed after the review".into(); }
@@ -55,11 +57,19 @@ pub fn sync_job(id: &str, force: bool) {
 /// The remote cannot be reached for a finished turn: main could not be fetched and the branch not pushed (or its pull
 /// request opened). Nothing failed: the task waits as "behind main", unreviewed and never approvable, and once a sync
 /// goes through the rest of the line (push, pull request, review) runs by itself.
-pub fn unpushed(g: &mut Guard, why: &str, detail: &str) -> crate::err::Res<()> {
+pub fn unpushed(g: &mut Guard, why: &str, detail: &str) -> crate::err::Res<()> { unreviewed(g, why, json!({ "why": why, "at": crate::clock::now(), "detail": detail })) }
+/// The task's base is gone at origin and you are asked which branch to use (sync/base_gone.rs): held the same way, and
+/// your answer runs the rest of the line.
+pub fn which_branch(g: &mut Guard, r: &sync::Synced) -> crate::err::Res<()> {
+    g.set(|t| { t.put("mergeIntent", Value::Null); t.put("autoMerge", false); t.put("autoMergeLocal", false); })?;
+    unreviewed(g, &r.hold, sync::blocked(&r.hold, Some(r)))
+}
+fn unreviewed(g: &mut Guard, why: &str, mut held: Value) -> crate::err::Res<()> {
+    held["rerun"] = json!(true);
     let b = g.set(|t| {
         let p = sync::seen_patch(t, None); sync::apply(t, p);
         t.put("stage", "approval"); t.put("reviewedHead", Value::Null); t.put("failure", Value::Null);
-        t.put("syncBlocked", json!({ "why": why, "at": crate::clock::now(), "detail": detail, "rerun": true })); t.put("msg", sync::behind_msg(why));
+        t.put("syncBlocked", held); t.put("msg", sync::behind_msg(why));
     })?;
     flow::sidebar::tell_sidebar(&b);
     Ok(())

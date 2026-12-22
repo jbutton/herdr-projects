@@ -440,6 +440,29 @@ named), the branch your checkout was on when the task first finished, as your ch
 with `merge.syncRemote` on: [below](#main-from-the-remote-mergesyncremote)). For those, checking out another branch
 merges nothing into waiting tasks, and they are held as "behind main" until your checkout is back on it.
 
+### A base that was merged and deleted
+
+A task can start from another task's branch, or any branch that is merged and deleted while the task is still open.
+When origin no longer has the branch a task was started from by name, the board looks where it went: first for a task on
+the board whose branch it was, then for its merged pull request on GitHub (one that holds the commit the task started
+from, so an older branch of the same name does not count). A chain of such branches is followed to the one that is still
+there.
+
+- **Merged**: the task moves to the branch it was merged into. Only the task's own commits come along, also after a squash
+  or a rebase merge: they are rebased onto the new base (after a merge commit, the new base is merged in as always). The
+  task's pull request is changed to merge there; one GitHub closed with its base is replaced by a new one. The branch is
+  checked again and pushed with a lease on the commit the board pushed last. A review that passed stands when the new
+  base changed none of the task's files. The task says so: "develop was merged (#5), so this lands on main now."
+- **The move conflicts**: it is undone, and the task's agent gets the conflicting files and the exact
+  `git rebase --onto …` to run. The same when the branch has merges in which something was settled that a rebase would
+  drop: the agent is told to compare those files.
+- **Not merged, or GitHub cannot say**: nothing is tried again. The task asks which branch it should land on, and
+  `herdr-projects set workspace.from <branch> --task <id>` answers (`main` for origin's main branch). Its own commits move there;
+  what the deleted branch had and never landed does not.
+
+Nothing moves while the task's agent is in a turn or its worktree has unsaved files. The move is made under `merge.sync
+approve` too, as there is no old base left to wait on.
+
 ### Main from the remote: `merge.syncRemote`
 
 A task that lands in your checkout keeps up with your checkout's own commit. When the checkout is behind origin (not

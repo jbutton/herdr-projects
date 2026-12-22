@@ -27,6 +27,7 @@ const FRESH: &[&str] = &[
     "from",
     "fromNamed",
     "baseSha",
+    "baseMoved",
     "pr",
     "prMerged",
     "prState",

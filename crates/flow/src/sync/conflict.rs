@@ -1,7 +1,8 @@
 //! A real conflict with main: the saved failure (the row, the details and ctrl+r show and send it), the words for the
 //! agent, and sending it back as the board's own turn, at most `review.rounds` times in a row.
 use super::conflict_log::conflict_found;
-use super::{seen_patch, Synced};
+use super::base_gone::command;
+use super::{seen_patch, Moved, Synced};
 use crate::clock::now;
 use crate::flow;
 use crate::json::*;
@@ -14,19 +15,28 @@ use crate::store::tasks::{update_wait, Change};
 
 pub fn conflict_failure(t: &Obj, tree: &str, r: &Synced) -> Obj {
     obj(json!({ "stage": "merge", "phase": "sync", "target": r.target, "base": r.base, "agentCanFix": r.restored, "auth": false,
-        "title": format!("{} {}", if r.files.is_empty() { "Could not update task from" } else { "Merge conflict with" }, super::main_word(t)),
+        "title": format!("{} {}", if r.files.is_empty() { "Could not update task from" } else { "Merge conflict with" }, r.moved.as_ref().map(|m| m.to.clone()).unwrap_or_else(|| super::main_word(t))),
         "detail": format!("Conflicting files:\n{}\n\nTask branch: {}\nTarget branch: {}\nTarget commit: {}\nWorktree: {tree}\n\nGit output:\n{}\n\n{}", if r.files.is_empty() { "none reported" } else { &r.files }, t.s("branch"), r.base, r.target, r.out,
             if r.restored { "The private merge attempt was rolled back. The human's checkout is unchanged." } else { "The private merge could not be rolled back; inspect it before continuing." }),
-        "next": format!("In {tree} on {}, merge target commit {} ({}), resolve and commit the conflicts, then finish. The board checks the result again (and reviews it again, unless a review already passed and the merge is all that changed){}. Never alter the human's checkout.", t.s("branch"), r.target, r.base, if t.b("mergeIntent") { " and retries the approved merge" } else { "" }) }))
+        "next": if let Some(m) = r.moved.as_ref().filter(|m| m.rebased) { format!("In {tree}, run {}, resolve the conflicts, then finish. The board checks the result again and moves the task to {}. Never alter the human's checkout.", command(m, &r.target, t.s("branch")), m.to) } else { format!("In {tree} on {}, merge target commit {} ({}), resolve and commit the conflicts, then finish. The board checks the result again (and reviews it again, unless a review already passed and the merge is all that changed){}. Never alter the human's checkout.", t.s("branch"), r.target, r.base, if t.b("mergeIntent") { " and retries the approved merge" } else { "" }) } }))
 }
 fn passed_before(t: &Obj) -> bool { passed_review(t).is_some() && !command_of(&setting("check.command", Some(t))).is_empty() && !crate::finish::auto_merge::merges_itself(t) }
 /// What the agent is told: the facts, and nothing else.
 pub fn conflict_message(t: &Obj, tree: &str, r: &Synced) -> String {
     let files: Vec<String> = r.files.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).map(|f| format!("- {f}")).collect();
+    if let Some(m) = r.moved.as_ref().filter(|m| m.rebased) { return moved_message(t, tree, r, m, &files.join("\n")); }
     format!("Your branch {0} conflicts with {1}, so this is not done yet.\n\nConflicting files:\n{2}\n\nTarget commit: {3} ({1})\n\nIn your own worktree ({tree}), merge that commit into {0}, resolve the conflicts, commit, and finish again. The board's own merge attempt was rolled back, so your branch is as you left it. Do not touch the human's checkout.{4}{5}",
         t.s("branch"), r.base, files.join("\n"), r.target,
         if passed_before(t) { " Your work already passed its review: change only the conflicting files, in that one merge commit, and the board reruns the tests instead of reviewing everything again. Anything more is reviewed again." } else { "" },
         if t.b("mergeIntent") { " The human already approved this merge: after your repair the board checks, reviews and merges it; do not push or merge it yourself." } else { "" })
+}
+/// The same for a branch whose base is gone (base_gone.rs) and whose own commits are rebased onto the new one. After a
+/// merge commit the new base is merged in as always, and the usual words say so.
+fn moved_message(t: &Obj, tree: &str, r: &Synced, m: &Moved, files: &str) -> String {
+    format!("The branch yours started from, {}, {}. Your own commits conflict with {}, where they land now, so this is not done yet.\n\nConflicting files:\n{files}\n\nIn your own worktree ({tree}), run exactly this, resolve the conflicts, let the rebase finish, and finish again:\n\n{}\n\nThe board's own attempt was undone, so your branch is as you left it. Do not push it: the board does. Do not touch the human's checkout.{}{}",
+        m.from, if m.pr.is_empty() { "is gone at origin".to_string() } else { format!("was merged ({}) and deleted", m.pr) }, r.base, command(m, &r.target, t.s("branch")),
+        if m.merges { format!(" Your branch has merges, and a rebase drops what was settled in them, without a word: compare those files afterwards (git diff {} -- <file>) and bring back what is missing.", r.before) } else { String::new() },
+        if t.b("mergeIntent") { " The human already approved this merge: after your repair the board checks, reviews and merges it." } else { "" })
 }
 /// The conflict goes straight back to the task's agent, as the board's own turn (so an approved merge survives the
 /// repair), at most `review.rounds` times in a row; after that, or when it cannot be sent, the human is asked. `held`

@@ -32,8 +32,9 @@ pub fn approval_message_with(t: &Obj, note: &str) -> String {
     // Landed through code review on GitHub (`merge.by none`): no yes lands it here, so it asks for none.
     let by_review = code_review::by_code_review(t);
     let held = if !by_review && crate::autopilot::care::held_for_you(t) { " It changes the repo's .herdr-projects.json, so it waits for your own yes (autopilot.repoFileWaits)." } else { "" };
+    let moved = crate::sync::base_gone::said(t);
     let opening = if by_review { code_review::opening(rv) } else { format!("{ASK}{}", rv.map(|r| format!(" {}", gate::sentence(r, "merge"))).unwrap_or_default()) };
-    format!("{opening}{kept} {}{held}{note}", if summary.is_empty() { "The work is finished.".into() } else { summary })
+    format!("{opening}{kept} {}{held}{note}{moved}", if summary.is_empty() { "The work is finished.".into() } else { summary })
 }
 #[derive(Default)]
 pub struct FailHow { pub keep_intent: bool, pub patch: Obj }
