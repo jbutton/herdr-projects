@@ -20,8 +20,10 @@ pub fn bar_of(gate: &str) -> &str { if SEVERITIES.contains(&gate) { gate } else 
 pub fn read_findings(list: &Value) -> Vec<Obj> {
     list.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().filter(|f| f.is_object() && !line(f.at("subject"), 1).is_empty()).map(|f| {
         let sev = text(f.at("severity")).trim().to_lowercase();
-        obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
-            "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": line(f.at("proof"), 600), "preexisting": f.at("preexisting") == &json!(true), "outside": f.at("outside") == &json!(true) }))
+        let mut o = obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
+            "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": line(f.at("proof"), 600), "preexisting": f.at("preexisting") == &json!(true) }));
+        if f.at("outside") == &json!(true) { o.put("outside", true); } // on a later review: not in what is new
+        o
     }).collect()
 }
 /// The board's rules, applied to what came back. `earlier`: the findings of the review before, on a later one: an
