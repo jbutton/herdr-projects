@@ -25,6 +25,7 @@ pub fn value_words(row: &Obj) -> String {
     let typed = match e.ty {
         Ty::Time => format!("a time, such as 90s or 15m{}", if e.none { "; none for none" } else { "" }),
         Ty::Tokens => "a count of tokens, such as 500k or 2m; none for none".into(),
+        Ty::Memory => "a size, such as 16g or 512m; auto for half of this machine's memory; none for none".into(),
         Ty::Count => format!("a whole number{}", if e.min != 0 || e.name.contains("rounds") { format!(", {} or more", e.min) } else { String::new() }),
         Ty::Agent => format!("a program ({PROGRAMS}), with a model after a slash if you like{}", if e.none { "; none for none" } else { "" }),
         Ty::Agents => format!("programs ({PROGRAMS}), each with a model after a slash if you like, in the order they are tried, with commas between them; none for none"),

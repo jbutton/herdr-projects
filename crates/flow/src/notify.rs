@@ -1,8 +1,9 @@
 //! Telling you that a task needs you, is ready to approve, or failed, and once that its agent is on extra usage
-//! (usage/): the `board.notify` setting. `bell` rings the terminal bell where a board is open; a command is run once per
+//! (usage/) and of each program ended for its memory (limits/memory.rs): the `board.notify` setting. `bell` rings the terminal bell where a board is open; a command is run once per
 //! event, with the task's id, its title and what happened in its environment; `none` does neither.
 use crate::clock::now;
 use crate::json::*;
+use crate::limits::memory::words as memory;
 use crate::store::attempts::attempts_of;
 use crate::store::settings::lookup::setting_text;
 use crate::store::tasks::{update, Change};
@@ -20,9 +21,10 @@ pub fn event_of(t: &Obj) -> &'static str {
     if st == "approval" && held_for_now(t) && !t.b("failure") && !t.b("prFailure") { return ""; } // main could not be fetched, for now: the board tries again
     if st == "approval" { return if t.b("failure") || t.b("prFailure") || t.b("syncBlocked") { "needs you" } else { "ready to approve" }; }
     if crate::usage::words::untold(t) { return crate::usage::words::EVENT; } // once per task and episode of extra usage
+    if memory::untold(t) { return memory::EVENT; } // once per process that was ended for its memory
     ""
 }
-fn noted(t: &Obj, event: &str) -> bool { t.at("notice").s("event") == event && (event.is_empty() || t.at("notice").s("stage") == t.s("stage")) }
+fn noted(t: &Obj, event: &str) -> bool { event != memory::EVENT && t.at("notice").s("event") == event && (event.is_empty() || t.at("notice").s("stage") == t.s("stage")) }
 /// A task held behind main for now is passed over, its notice as it was: what it was told stays told, so the hold's end
 /// (main fetched again, the same work ready to approve) is no news either.
 fn passed_over(t: &Obj) -> bool { event_of(t).is_empty() && held_for_now(t) }
@@ -37,6 +39,7 @@ pub fn notify_pass(tasks: &[Obj]) {
             if passed_over(t) || noted(t, ev) { return Ok(Change::Keep); }
             t.put("notice", if ev.is_empty() { Value::Null } else { json!({ "event": ev, "stage": t.s("stage"), "at": now() }) });
             if ev == crate::usage::words::EVENT { let w = t.at("extra").at("window").clone(); t.put("extraTold", w); }
+            if ev == memory::EVENT { t.obj_mut("memory").put("news", false); }
             fresh = !ev.is_empty();
             Ok(Change::Write)
         }) else { continue };

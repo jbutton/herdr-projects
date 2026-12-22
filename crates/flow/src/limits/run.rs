@@ -34,7 +34,7 @@ pub fn time_say(span: i64) -> String {
 /// The line the row and herdr's sidebar say.
 pub fn stop_line(what: &str, limit: &str) -> String { if what == "time" { format!("stopped at its {limit} limit") } else { format!("stopped at {limit} tokens") } }
 /// What was used when it stopped: "after 2h1m", "with 2.1m tokens used".
-pub fn used_say(ls: &Value) -> String { if ls.s("what") == "window" { crate::run_window::words::used_say(ls) } else if ls.s("what") == "usage" { crate::usage::words::used_say(ls) } else if ls.s("what") == "time" { format!("after {}", time_say(ls.i("used"))) } else { format!("with {} tokens used", tokens_say(ls.f("used"))) } }
+pub fn used_say(ls: &Value) -> String { if ls.s("what") == "memory" { super::memory::words::used_say(ls) } else if ls.s("what") == "window" { crate::run_window::words::used_say(ls) } else if ls.s("what") == "usage" { crate::usage::words::used_say(ls) } else if ls.s("what") == "time" { format!("after {}", time_say(ls.i("used"))) } else { format!("with {} tokens used", tokens_say(ls.f("used"))) } }
 /// The tokens that count against `limit.tokens`. A task done several times at once is one task to its limit; a
 /// conversation counts once, whoever of them holds it.
 pub fn used_of(t: &Task) -> f64 {

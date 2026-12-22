@@ -260,3 +260,8 @@ each. This copy makes no version tags yet, so the list is one section.
   task starts, where it was ignored before. Deleting a merged branch at origin could wait forever; now it is stopped at
   `merge.pushTimeout` and the task's log says so. ([#77](https://github.com/jbutton/herdr-projects/pull/77),
   [git never waits for an answer](docs/how-work-gets-done.md#git-never-waits-for-an-answer))
+- A program a task started that takes too much memory is ended before it takes the whole machine's. The new setting
+  `limit.memory` is the most one process of a task may hold, compressed and swapped memory included: half of the
+  machine's memory unless you set a size (`16g`) or `none`. The agent is told which command it was and the task goes on;
+  the same command three times in one run stops the task, its work kept. The agent's own program is never ended, only
+  named on the row. ([#78](https://github.com/jbutton/herdr-projects/pull/78), [memory](docs/limits.md#memory))

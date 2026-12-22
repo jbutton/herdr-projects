@@ -151,10 +151,11 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
             let out = sh(&setup, &cwd_of(&t), &env, 15.0, Some(&alive), None);
             if out.aborted { return Ok(()); }
             if !out.ok {
+                let said = crate::limits::memory::tell::with_ended(id, &out.out);
                 let cwd = cwd_of(&t).display().to_string();
                 g.set(|t| {
                     t.put("stage", "failed"); t.put("setupPending", true); t.put("msg", "Setup failed");
-                    for (k, v) in failure_patch(&obj(json!({ "stage": "setup", "title": "Setup failed", "detail": format!("Command: {setup}\nFolder: {cwd}\n\n{}", if out.out.is_empty() { "No output" } else { &out.out }), "next": "Fix the setup problem in the working folder, then finish again. The setup is retried before the check." }))) { t.insert(k, v); }
+                    for (k, v) in failure_patch(&obj(json!({ "stage": "setup", "title": "Setup failed", "detail": format!("Command: {setup}\nFolder: {cwd}\n\n{}", if said.is_empty() { "No output" } else { &said }), "next": "Fix the setup problem in the working folder, then finish again. The setup is retried before the check." }))) { t.insert(k, v); }
                 })?;
                 return Ok(());
             }

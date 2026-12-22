@@ -121,7 +121,10 @@ fn one_form_for_every_part_in_every_state_and_at_every_width() {
     set("worker.fallback", "codex"); set("reviewer.fallback", "none"); set("limit.time", "2h"); set("limit.tokens", "none");
     let t = whole();
     assert!(has(&t, r"\n Takes over {3}codex · when the agent cannot go on \*\n") && has(&t, r"\n Takes over {3}nobody · when the reviewer cannot go on \*\n"), "{t}");
-    assert!(has(&t, r"\n Limits {7}2h a run \* · no token limit \*\n") && !has(&t, "no limits|no fallback"), "{t}");
+    assert!(has(&t, r"\n Limits {7}2h a run \* · no token limit \*\n") && !has(&t, "no limits set|no fallback"), "{t}");
+    set("limit.memory", "16g");
+    assert!(has(&whole(), r"\n Limits {7}2h a run \* · no token limit \* · 16g memory a process \*\n"), "{}", whole());
+    unset("limit.memory");
     set("limit.time", "none"); unset("limit.tokens"); unset("worker.fallback");
     let t = whole();
     assert!(has(&t, r"\n Limits {7}no time limit \* · no token limit\n") && has(&t, r"\n Also {9}one attempt · not research only · no fallback \*\n"), "{t}");

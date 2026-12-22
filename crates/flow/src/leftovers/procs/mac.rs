@@ -15,11 +15,21 @@ pub fn mine() -> Vec<i32> {
     all.into_iter().filter(|p| *p > 0 && uid_of(*p) == Some(me)).collect()
 }
 /// Whose a process is, where the system tells.
-fn uid_of(pid: i32) -> Option<u32> {
+fn uid_of(pid: i32) -> Option<u32> { short_of(pid).map(|i| i.pbsi_uid) }
+/// The little the system says of anybody's process.
+fn short_of(pid: i32) -> Option<libc::proc_bsdshortinfo> {
     let mut i: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
     let n = std::mem::size_of::<libc::proc_bsdshortinfo>() as i32;
-    (unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, &mut i as *mut _ as *mut libc::c_void, n) } == n).then_some(i.pbsi_uid)
+    (unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, &mut i as *mut _ as *mut libc::c_void, n) } == n).then_some(i)
 }
+/// The process it runs under, and the moment it began (this user's own processes only).
+pub fn began(pid: i32) -> Option<(i32, String)> {
+    let mut i: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let n = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    (unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, &mut i as *mut _ as *mut libc::c_void, n) } == n).then(|| (i.pbi_ppid as i32, format!("{}.{:06}", i.pbi_start_tvsec, i.pbi_start_tvusec)))
+}
+/// The process a process runs under, whoever's it is.
+pub fn parent_of(pid: i32) -> Option<i32> { short_of(pid).map(|i| i.pbsi_ppid as i32) }
 /// The program a process runs, as the system found it when it started it.
 pub fn program_of(pid: i32) -> Option<PathBuf> {
     let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
