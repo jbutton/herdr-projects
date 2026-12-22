@@ -3,6 +3,7 @@
 pub mod access;
 pub mod adapter;
 pub mod claude_running;
+pub mod codex_commands;
 pub mod codex_files;
 pub mod codex_trust;
 pub mod continued;

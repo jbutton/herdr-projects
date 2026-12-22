@@ -3,7 +3,9 @@
 //! helper's own thread, whose saved conversation names the thread that started it. And while a helper the agent started
 //! is still at work, the agent's own turn ending is not the end of its work: the helper's answer starts the agent again.
 use super::adapter::transcript;
+use super::codex_commands;
 use super::read_turn::{head_of, read_turn, tail_lines, when, Turn, TAIL};
+use crate::herdr::Herdr;
 use crate::json::*;
 use std::io::BufRead;
 use std::path::Path;
@@ -22,9 +24,11 @@ pub fn codex_helper_file(f: &Path) -> bool {
         Err(_) => first.contains("\"parent_thread_id\":\"") || first.contains("\"subagent\":{"),
     }
 }
-/// The agent's turn ended while helpers it started are still at work: not the end of its work. `since`: when the agent's
-/// program was started.
-pub fn still_at_work(kind: &str, turn: Option<&Turn>, since: i64) -> bool { turn.and_then(|t| t.file.as_deref()).map(|f| running(kind, f, since) > 0).unwrap_or(false) }
+/// The agent's turn ended while helpers it started, or a command a Codex agent in `pane` left running
+/// (codex_commands.rs), are still at work: not the end of its work. `since`: when the agent's program was started.
+pub fn still_at_work(api: &Herdr, pane: &str, kind: &str, turn: Option<&Turn>, since: i64) -> bool {
+    turn.and_then(|t| t.file.as_deref()).is_some_and(|f| running(kind, f, since) > 0 || codex_commands::at_work(api, pane, kind, Some(f), since))
+}
 /// How many helpers this conversation started are still at work at its end. A helper lives in its agent's program, so
 /// one set going before the program now running was started (`since`: a conversation resumed by a new program) is
 /// gone. Nothing else ends one: a helper may wait on a long command, without a word, for as long as it takes.
@@ -39,7 +43,7 @@ pub fn ends_by_clock(kind: &str, turn: Option<&Turn>, since: i64) -> Option<i64>
     claude_live(f, since).into_iter().filter_map(|(_, ends)| (ends > 0).then_some(ends)).min()
 }
 /// The whole file's lines that hold these words, as JSON: a helper may have been started long before the tail.
-fn lines_with(file: &Path, words: &[&str]) -> Vec<(String, Value)> {
+pub(super) fn lines_with(file: &Path, words: &[&str]) -> Vec<(String, Value)> {
     let Ok(f) = std::fs::File::open(file) else { return vec![] };
     std::io::BufReader::new(f).lines().map_while(Result::ok).filter(|l| words.iter().any(|w| l.contains(w))).filter_map(|l| serde_json::from_str::<Value>(&l).ok().map(|v| (l, v))).collect()
 }

@@ -11,6 +11,8 @@ use sw::store::reviews::{review_history, review_round};
 
 /// A command Claude Code runs in the background, at work until it ends (upstream SHEP-148).
 mod shells;
+/// A command a Codex agent left running, at work until its end is written or its process is gone.
+mod codex_commands;
 /// A Monitor Claude Code watches with, at work until its command ends, it expires or it is stopped (upstream #1389).
 mod monitors;
 

@@ -251,3 +251,7 @@ each. This copy makes no version tags yet, so the list is one section.
   `reviewer.fallback` reviews; no review round is counted, and the task's row says what happened.
   ([#75](https://github.com/jbutton/herdr-projects/pull/75),
   [a reviewer that never starts](docs/gate.md#a-reviewer-that-never-starts))
+- A command Codex left running when its turn ended counts as running work, as Claude Code's background commands do: the
+  check and the review wait until it has ended, then start by themselves. One whose process is gone holds nothing.
+  ([#76](https://github.com/jbutton/herdr-projects/pull/76),
+  [how work gets done](docs/how-work-gets-done.md))
