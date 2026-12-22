@@ -13,6 +13,8 @@ fn review_entry(rv: &Value, round: i64, at: &Value) -> Value {
     let mut e = obj(json!({ "round": round, "at": at }));
     if rv.b("by") { e.put("by", rv.at("by").clone()); }
     if rv.b("error") { e.put("error", one_line(&rv.t("error"), 400)); return Value::Object(e); }
+    // When it began: what changed or was asked since, it did not know. One from before that was kept: when it ended.
+    e.put("began", if rv.b("began") { rv.at("began").clone() } else { at.clone() });
     if is_tagged(rv) {
         for k in ["meets", "findings", "gate", "pass"] { e.put(k, rv.at(k).clone()); }
         e.put("left", if rv.b("left") { rv.at("left").clone() } else { json!(0) });
@@ -47,6 +49,8 @@ pub fn log_review(t: &mut Task, rv: &Value) {
     t.put("reviews", had);
 }
 pub fn review_history(t: &Task) -> Vec<Value> { if !t.arr("reviews").is_empty() { t.arr("reviews").to_vec() } else { saved_review(t, review_round(t)) } }
+/// A person asked for a full review (`review <id> --full`), and none has begun and finished since.
+pub fn full_asked(t: &Task) -> bool { t.b("fullReviewAt") && review_history(t).iter().rfind(|e| is_tagged(e)).is_none_or(|e| t.i("fullReviewAt") > e.i("began")) }
 /// A review cut off by its provider waits and starts again as the same review: during it the review the task is on is the next one.
 fn retrying(t: &Task) -> bool { t.at("waiting").s("who") == "reviewer" && matches!(t.s("stage"), "reviewing" | "reviewneeds") }
 /// The number of the review a task is on or last had.

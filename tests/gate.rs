@@ -1,6 +1,7 @@
 //! The review gate (review.mustFix, review.rounds): what counts as critical, what a gate lets through, how the result
 //! reads, what a later round may still find, and a review that fails the gate going straight back up to its rounds.
 use crate::common;
+mod since;
 use common::*;
 use serde_json::{json, Value};
 use sw::gate as g;
@@ -47,10 +48,10 @@ fn the_boards_rules_what_counts_as_critical_what_a_gate_lets_through_and_how_it_
     assert_eq!((long.arr("findings").len(), long.arr("findings").last().unwrap().s("severity"), long.at("pass"), long.i("left")), (100, "critical", &json!(false), 51));
     // a severity the board does not know is read as major, a finding without a subject is no finding
     assert_eq!(g::read_findings(&json!([{ "severity": "HIGH", "subject": "x" }, { "severity": "minor" }, "junk"])).iter().map(|f| f.t("severity")).collect::<Vec<_>>(), vec!["major"]);
-    // a later round cannot grow the list with new minor or major ones; an open one comes back under its id
+    // a later round cannot grow the list with minor or major ones in what was reviewed before; an open one comes back under its id
     let first = review_of(true, vec![finding("major", "Crashes", json!({}))], "major", None);
     let earlier = first.arr("findings").to_vec();
-    let second = review_of(true, vec![finding("major", "Crashes still", json!({ "id": "F1" })), finding("minor", "New nit", json!({})), finding("critical", "New and proven", json!({}))], "major", Some(earlier));
+    let second = review_of(true, vec![finding("major", "Crashes still", json!({ "id": "F1" })), finding("minor", "New nit", json!({ "outside": true })), finding("critical", "New and proven", json!({}))], "major", Some(earlier));
     assert_eq!(second.arr("findings").iter().map(|f| (f.t("id"), f.t("severity"))).collect::<Vec<_>>(), vec![("F1".into(), "major".into()), ("F2".into(), "critical".into())]);
 }
 

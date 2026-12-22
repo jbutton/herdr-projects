@@ -21,12 +21,13 @@ pub fn read_findings(list: &Value) -> Vec<Obj> {
     list.as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().filter(|f| f.is_object() && !line(f.at("subject"), 1).is_empty()).map(|f| {
         let sev = text(f.at("severity")).trim().to_lowercase();
         obj(json!({ "id": line(f.at("id"), 16), "severity": if SEVERITIES.contains(&sev.as_str()) { sev } else { "major".into() },
-            "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": line(f.at("proof"), 600), "preexisting": f.at("preexisting") == &json!(true) }))
+            "subject": line(f.at("subject"), 400), "where": line(f.at("where"), 200), "proof": line(f.at("proof"), 600), "preexisting": f.at("preexisting") == &json!(true), "outside": f.at("outside") == &json!(true) }))
     }).collect()
 }
-/// The board's rules, applied to what came back. `earlier`: the findings of the round before, on a later round: an
-/// earlier finding still open comes back under its id, and anything new stays only if it is critical with proof, or was
-/// there before the task. `used`: every finding id this task has had, so a new one never takes an old number.
+/// The board's rules, applied to what came back. `earlier`: the findings of the review before, on a later one: an
+/// earlier finding still open comes back under its id. A new one counts as in any review, but `outside` what came after
+/// that review it stays only if it is critical with proof, or was there before the task. `used`: every finding id this
+/// task has had, so a new one never takes an old number.
 pub fn settle(meets: Option<bool>, found: &[Obj], earlier: Option<&[Value]>, used: &[String]) -> (Vec<Obj>, i64) {
     let prior: BTreeMap<String, &Value> = earlier.unwrap_or(&[]).iter().filter(|f| !f.b("board")).map(|f| (f.t("id"), f)).collect();
     let mut out: Vec<Obj> = vec![];
@@ -43,7 +44,7 @@ pub fn settle(meets: Option<bool>, found: &[Obj], earlier: Option<&[Value]>, use
             n.put("id", was.s("id")); n.put("severity", severity); n.put("preexisting", was.at("preexisting").clone());
             if was.b("task") { n.put("task", was.at("task").clone()); }
             out.push(n);
-        } else if earlier.is_some() && severity != "critical" && !f.b("preexisting") { left += 1; }
+        } else if earlier.is_some() && severity != "critical" && f.b("outside") && !f.b("preexisting") { left += 1; }
         else { let mut n = f.clone(); n.put("id", ""); n.put("severity", severity); out.push(n); }
     }
     // The fixed question answered "no" with nothing listed: that answer is all there is, so it is the one finding.
@@ -60,7 +61,7 @@ pub fn settle(meets: Option<bool>, found: &[Obj], earlier: Option<&[Value]>, use
         out = out.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, f)| f).collect();
     }
     let mut n = used.iter().chain(prior.keys()).map(|id| id.trim_start_matches('F').parse::<i64>().unwrap_or(0)).max().unwrap_or(0).max(0);
-    for f in out.iter_mut() { if f.s("id").is_empty() { n += 1; f.put("id", format!("F{n}")); } }
+    for f in out.iter_mut() { f.del("outside"); if f.s("id").is_empty() { n += 1; f.put("id", format!("F{n}")); } }
     (out, left)
 }
 
@@ -135,7 +136,7 @@ pub fn findings_text(rv: &Value, all: bool) -> String {
 }
 pub fn review_message(rv: &Value, all: bool) -> String {
     if !is_tagged(rv) { return format!("A reviewer went through your change and rated it {} out of 5.\n\n{}\n\nAddress these, then finish again.", rv.t("score"), findings_text(rv, false)); }
-    format!("A reviewer went through your change. Result: {}.\n\n{}\n\nFix what is required, then finish again. The next review checks that each of these is fixed and that the fixes broke nothing.", result(rv, "merge"), findings_text(rv, all))
+    format!("A reviewer went through your change. Result: {}.\n\n{}\n\nFix what is required, then finish again. The next review checks that each of these is fixed, and reads what you changed.", result(rv, "merge"), findings_text(rv, all))
 }
 /// What a pull request says about a review: every finding, those below the gate marked as not required.
 pub fn pr_comment(rv: &Value, round: i64) -> String {

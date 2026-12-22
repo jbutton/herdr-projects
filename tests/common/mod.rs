@@ -206,3 +206,5 @@ pub fn starts(w: &World) -> Vec<String> { w.state().arr("calls").iter().map(text
 /// Every call gh was asked, one per line.
 pub fn gh_log(w: &World) -> String { w.gh.log.borrow().iter().map(|l| format!("{l}\n")).collect() }
 pub fn calls(w: &World) -> Vec<String> { w.state().arr("calls").iter().map(text).collect() }
+/// Every brief a reviewer was given, whole, in order: its tab, and its prompts with it, is closed by then.
+pub fn briefs(w: &World) -> Vec<String> { w.state().arr("briefs").iter().map(text).collect() }

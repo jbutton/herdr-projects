@@ -28,7 +28,7 @@ fn a_later_round_checks_the_earlier_findings_and_cannot_grow_the_list() {
     assert_eq!(earlier.iter().map(|f| f.t("id")).collect::<Vec<_>>(), vec!["F1", "F2"]);
     let raw = json!({ "commit": "abcdef1234", "meets": true, "text": "Mostly fixed.", "findings": [
         { "id": "F2", "severity": "major", "subject": "The name is still unclear", "where": "f.txt", "proof": "read it" },
-        finding("minor", "A new nit", json!({})), finding("major", "A new worry", json!({})), finding("critical", "A new claim nobody showed", json!({ "proof": "" })),
+        finding("minor", "A new nit", json!({ "outside": true })), finding("major", "A new worry", json!({ "outside": true })), finding("critical", "A new claim nobody showed", json!({ "proof": "", "outside": true })),
         finding("critical", "The fix deletes the file", json!({ "proof": "ran it: the file is gone" })), finding("major", "The old exporter was always slow", json!({ "preexisting": true }))] }).to_string();
     let rv = parse_verdict(&raw, "abcdef1234567", Some(&earlier), &used()).unwrap().unwrap();
     assert_eq!(rv.arr("findings").iter().map(|f| (f.t("id"), f.t("severity"), f.t("subject"))).collect::<Vec<_>>(),
@@ -38,10 +38,13 @@ fn a_later_round_checks_the_earlier_findings_and_cannot_grow_the_list() {
     // the same answer on a first review keeps everything (the unproven critical one as major)
     assert_eq!(parse_verdict(&raw, "abcdef1234567", None, &[]).unwrap().unwrap().arr("findings").iter().map(|f| f.t("severity")).collect::<Vec<_>>(), vec!["major", "minor", "major", "major", "critical", "major"]);
     // with only smaller things noticed late, the round passes: nothing was added
-    let quiet = parse_verdict(&json!({ "commit": "abcdef1234", "meets": true, "text": "Fixed.", "findings": [finding("major", "Something else entirely", json!({})), finding("minor", "And a nit", json!({}))] }).to_string(), "abcdef1234567", Some(&earlier), &used()).unwrap().unwrap();
+    let quiet = parse_verdict(&json!({ "commit": "abcdef1234", "meets": true, "text": "Fixed.", "findings": [finding("major", "Something else entirely", json!({ "outside": true })), finding("minor", "And a nit", json!({ "outside": true }))] }).to_string(), "abcdef1234567", Some(&earlier), &used()).unwrap().unwrap();
     assert!(quiet.arr("findings").is_empty());
     assert_eq!(quiet.i("left"), 2);
     assert_eq!(stamped(quiet, "major").at("pass"), &json!(true));
+    // with nothing to land there is no range to be in: every new one is left out unless it is critical
+    let no_diff = parse_verdict(&json!({ "meets": true, "text": "Fixed.", "findings": [finding("major", "Something else entirely", json!({}))] }).to_string(), "", Some(&earlier), &used()).unwrap().unwrap();
+    assert_eq!((no_diff.arr("findings").len(), no_diff.i("left")), (0, 1));
     // `meets: false` still counts in a later round
     let unmet = parse_verdict(&json!({ "commit": "abcdef1234", "meets": false, "text": "Still not it.", "findings": [] }).to_string(), "abcdef1234567", Some(&earlier), &[]).unwrap().unwrap();
     assert_eq!(stamped(unmet, "major").at("pass"), &json!(false));

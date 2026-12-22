@@ -41,9 +41,8 @@ The severity says what the fault does:
   sent as required, the rest as optional. When the cap is reached and it still fails, it stops and waits for you. With
   a fallback agent set (`worker.fallback`), the next agent on that list takes over first, with the open findings and
   rounds of its own ([the fallback agent](fallback.md)).
-- **From the second round on**, the reviewer gets the earlier findings and only checks that each is fixed and that the
-  fixes broke nothing. It may add a new finding only if it is critical, with proof. Anything smaller it notices late is
-  left out (a pre-existing fault is still noted). A reply from you starts a full review again.
+- **A later review reads only what is new**, whether the last one passed or failed and whether or not somebody replied
+  in between ([below](#what-a-later-review-reads)).
 - **`review.rounds 0`** sends nothing back by itself: findings wait for you (`Ctrl+R` sends them). The review is still
   judged at `review.mustFix`, and a failed one never merges by itself.
 - **`review.timeout`** (`20m`, or `none`) is how long one review may take: past it the review fails (`review timed out
@@ -56,6 +55,30 @@ The severity says what the fault does:
 Findings below the gate still show on the review page, in the task panel and in a comment on the pull request, marked
 as not required. `review.prComment` turned off, the board posts no review comment on the pull request: the review
 still runs, is judged at the gate and shows on the review page and in the task panel.
+
+## What a later review reads
+
+Once a review has finished, the next one gets the findings it left and the change since the commit it looked at, not the
+whole branch again.
+
+- Each earlier finding is checked: still open, it comes back under its number; fixed, it is left out.
+- A new finding in what came after that commit counts as in any review. The reviewer marks one in older code as
+  `outside`: it counts only if it is critical, with proof. Anything smaller there is left out, and the review says how
+  many were (a pre-existing fault is still noted).
+- Main merged in is not new work, and the command the reviewer is given leaves it out. Only how its conflicts were
+  settled is shown.
+
+The review is a full one, of everything on the branch:
+
+- the first time;
+- when the branch no longer holds the reviewed commit (it was rebased, amended or started again), or that commit is on
+  main already;
+- when the task's description changed since that review began;
+- when you ask for one: `herdr-projects review <id> --full`. Work that waits for your yes is checked and reviewed at
+  once. For any other task, its next review is a full one.
+
+Work with no commit to go by (a report, work outside a repo) has no such range. There, only a round the review sent back
+is a later one, and it takes a new finding only if it is critical. A reply from you starts a full review again.
 
 ## Merging by itself
 

@@ -5,6 +5,7 @@ use super::review::{close_reviewer, Reviewed};
 use super::review_brief::{parse_verdict, review_brief, Brief};
 use super::review_fallback::{reviewer_now, Cut};
 use super::review_screen::last_screen;
+use super::review_since::since;
 use super::shared::{ms, review_until, timed_out};
 use crate::agents::{adapter, helpers::still_at_work, installed, sign_in, start, start_failed};
 use crate::clock::now;
@@ -41,6 +42,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         t.put("stage", "reviewing"); t.put("watch", Value::Null); t.put("waiting", Value::Null); t.put("reviewAt", now());
     })?;
     g.allow(&["reviewneeds"]);
+    let began = t.i("reviewAt");
     let api = flow::task::h(&t);
     let folder = cwd_of(&t);
     let dir = flow::task::review_dir(&t);
@@ -69,11 +71,12 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
     let note = if rkind != who.kind && !t.b("reviewerOn") && stand_in.is_empty() { Some(format!("reviewed by {rkind}: {} is not installed here", who.kind)) } else { None };
     let was = t.t("reviewSession"); // a review started again: the conversation of the try before is not this one's
     t = g.set(|t| { if plan.is_none() { keep_saved_review(t); t.put("reviewRound", round); } t.put("reviewSession", Value::Null); let f = t.obj_mut("fallbacks"); match &note { Some(n) => f.put("reviewer", n.clone()), None => f.del("reviewer") } })?;
-    // From the second round of a send-back on, the reviewer checks the earlier findings instead of starting over.
+    // After a finished review the next one checks its findings and reads what is new, instead of starting over.
     let before: Vec<Value> = if plan.is_some() { vec![] } else { review_history(&t).into_iter().filter(gate::is_tagged).collect() };
-    let earlier: Option<Vec<Value>> = if t.i("reviewRounds") > 0 && !before.is_empty() { Some(before.last().unwrap().arr("findings").to_vec()) } else { None };
+    let (earlier, new) = if plan.is_some() { None } else { since(&t, change, to_land) }.unzip();
+    let asked = new.as_ref().map(Option::as_ref).unwrap_or(change); // what the reviewer is told to read
     let used: Vec<String> = before.iter().flat_map(|e| e.arr("findings").iter().map(|f| f.t("id")).collect::<Vec<_>>()).collect();
-    let body = match plan { Some(p) => (p.brief)(&t, &dir), None => review_brief(&t, &Brief { text, change, to_land, ch, earlier: earlier.as_deref(), check }) };
+    let body = match plan { Some(p) => (p.brief)(&t, &dir), None => review_brief(&t, &Brief { text, change: asked, to_land, ch, earlier: earlier.as_deref(), check }) };
     // A look's brief carries your words as the rules it checks against; a review of work has them after its own.
     let brief = format!("{}\n\n{body}{}", task_line_as(&t, "reviewer", round), if who.instructions.is_empty() || plan.is_some() { String::new() } else { format!("\n\n{}", start::own_words(&who.instructions)) });
     let head = if to_land { change.map(|c| c.t("head")).unwrap_or_default() } else { String::new() };
@@ -209,7 +212,8 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
     }
     let Some(mut rv) = review else { return Ok(Reviewed { error: if error.is_empty() { "no valid verdict".into() } else { error }, auth, by, ended, screen, ..Default::default() }) };
     if !matches!(plan, Some(Plan { own: Some(_), .. })) { gate::stamp(&mut rv, ch.s("review.mustFix")); }
-    rv.put("by", by.clone()); // who reviewed: the task's history keeps it
+    rv.put("by", by.clone()); // who reviewed, and when it began: the task's history keeps both
+    rv.put("began", began);
     if plan.is_some() { let _ = std::fs::remove_dir_all(&dir); rv.del("listed"); return Ok(Reviewed { review: Some(rv), by, ..Default::default() }); }
     let _ = std::fs::remove_dir_all(super::in_full::folder(&dir)); // what it was told is no evidence
     // Move the folder to the task's artifacts and publish the evidence page.

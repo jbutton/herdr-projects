@@ -16,7 +16,7 @@ use crate::runner::{claim, is_aborted, release, sh, Guard};
 use crate::store::failures::{bound_detail, failure_patch, is_auth_failure};
 use crate::store::fetch;
 use crate::store::repos::{branch_of, cwd_of, folder_of, git_out};
-use crate::store::reviews::{current_review, passed_review};
+use crate::store::reviews::{current_review, full_asked, passed_review};
 use crate::store::settings::lookup::work;
 use crate::store::settings::values::{command_of, ms};
 use crate::store::tasks::{get, one_line};
@@ -87,8 +87,9 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     // passed its review and has only taken main in since (sync::merge_only is the rule): the check proves the result.
     let mut kept: Option<Value> = None;
     let mut kept_how: Option<Value> = None;
-    if let Some(r) = sync_r { if r.status == "merged" && r.overlap.as_ref().map(|o| o.is_empty()).unwrap_or(false) && t.s("reviewedHead") == r.before { kept = current_review(&t).cloned(); if kept.is_some() { kept_how = Some(json!({ "from": r.before, "merges": 1, "resolved": [] })); } } }
-    if kept.is_none() && !check.is_empty() && !tree.is_empty() && ch.s("review.when") != "never" {
+    let full = full_asked(&t); // a person asked for a full review: none stands in for it
+    if let Some(r) = sync_r.filter(|_| !full) { if r.status == "merged" && r.overlap.as_ref().map(|o| o.is_empty()).unwrap_or(false) && t.s("reviewedHead") == r.before { kept = current_review(&t).cloned(); if kept.is_some() { kept_how = Some(json!({ "from": r.before, "merges": 1, "resolved": [] })); } } }
+    if kept.is_none() && !full && !check.is_empty() && !tree.is_empty() && ch.s("review.when") != "never" {
         if let (Some(r), Some((review, head, _))) = (sync_r.filter(|r| !r.target.is_empty()), passed_review(&t)) {
             let m = sync::merge_only(&tree, &head, &r.target);
             // Where the task merges with nobody's yes, only the board's own clean merge of main stands in for a review.

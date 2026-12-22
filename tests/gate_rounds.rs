@@ -1,5 +1,5 @@
 //! The gate on real rounds: minor findings merge at the default gate, `meets: false` goes back, a pre-existing fault
-//! is only a note, round two cannot grow the list, and review.rounds 0 is the manual mode.
+//! is only a note, round two cannot grow the list with what was there to see in round one, and review.rounds 0 is the manual mode.
 use crate::common;
 use common::*;
 use serde_json::{json, Value};
@@ -95,8 +95,8 @@ fn round_two_cannot_grow_the_list_new_minor_and_major_findings_are_left_out_an_o
     let mut still = finding("major", "Still crashes on an empty file", json!({})); still["id"] = json!("F1");
     w.script(json!({ "worker": [work(1), work(2), work(3)], "reviewer": [
         verdict(vec![finding("major", "Crashes on an empty file", json!({})), finding("minor", "A name is unclear", json!({}))], json!({})),
-        verdict(vec![still, finding("major", "A brand new worry", json!({})), finding("minor", "A brand new nit", json!({}))], json!({})),
-        verdict(vec![finding("major", "Yet another new worry", json!({})), finding("minor", "Yet another nit", json!({}))], json!({}))] }));
+        verdict(vec![still, finding("major", "A brand new worry", json!({ "outside": true })), finding("minor", "A brand new nit", json!({ "outside": true }))], json!({})),
+        verdict(vec![finding("major", "Yet another new worry", json!({ "outside": true })), finding("minor", "Yet another nit", json!({ "outside": true }))], json!({}))] }));
     let id = w.add("Handle files");
     delegate(&id);
     let t = settled(&id, "approval");
@@ -108,7 +108,7 @@ fn round_two_cannot_grow_the_list_new_minor_and_major_findings_are_left_out_an_o
     assert!(re(r"Required: fix each of these\.\n- \[major\] Crashes on an empty file \(f\.txt\)\n  Proof: ran it\n\nOptional: [^\n]*\n- \[minor\] A name is unclear", &p[1]), "{}", p[1]);
     assert!(re(r"Result: Fail · 1 major\.[\s\S]*- \[major\] Still crashes on an empty file", &p[2]) && !re(r"brand new|Optional", &p[2]), "{}", p[2]);
     assert_eq!(g::result(t.at("review"), ""), "Pass");
-    // a reply from you starts over: the next review is a full one again, and its findings take new numbers
+    // after a reply from you a finding in what is new counts, and takes a new number
     w.script(json!({ "worker": [work(4)], "reviewer": [verdict(vec![finding("minor", "A late nit", json!({}))], json!({}))] }));
     sw::actions::talk::tell(&id, "One more thing.", false).unwrap();
     let again = settled(&id, "approval");

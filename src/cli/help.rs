@@ -32,7 +32,8 @@ pub const HELP: &str = r#"herdr-projects: a work board for herdr
                                                 on a task whose plan is ready (plan.approve you): yes to the plan, the build starts.
                                                 tell <id> <text> there sends the plan back with those words
   herdr-projects pick <id> <letter>            keep one of a task's several attempts (attempts.by); the others' tabs close
-  herdr-projects review <id>                   send the reviewer's findings back to the agent
+  herdr-projects review <id> [--full]          send the reviewer's findings back to the agent (--full: review all of
+                                                its work again instead, not only what came after the last review)
   herdr-projects retry <id>                    send the saved error back to the agent; on a task a limit stopped: continue
   herdr-projects fix <id>                      send failure details to the agent (never approves a merge)
   herdr-projects finish <id>                   finish anyway, when the agent stopped without a summary or at a limit,
