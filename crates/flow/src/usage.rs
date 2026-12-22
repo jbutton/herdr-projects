@@ -2,6 +2,7 @@
 //! (Claude Code's usage credits, Codex's credits), where nothing fails and so nothing was seen. The readings and each
 //! program's window are sw-core's (agents/read_window.rs, store/usage.rs); here what a task does with them: the mark,
 //! the warnings, and under `ask` and `defer` the stops, the start held back and the review held back. One area per file.
+pub mod first;
 pub mod gate;
 pub mod review;
 pub mod stop;

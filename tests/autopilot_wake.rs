@@ -12,6 +12,8 @@ use sw::json::*;
 mod gap;
 /// A message of yours after the wake's own makes the rest of its turn yours; a wake queued as a person's words does not.
 mod human_after;
+/// A wake lost while the coordinator's program started: your next message is your turn, and the wake is sent again.
+mod lost;
 /// Today's wakes used up: said on its row, in `autopilot show` and in herdr's sidebar, with what waits for the next.
 mod spent;
 /// The questions of your tasks: a wake's turn answers them, and sends back one that passed review, only under

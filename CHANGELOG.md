@@ -293,9 +293,15 @@ each. This copy makes no version tags yet, so the list is one section.
   today`, when the next can come and what waits for it, and the next day's first wake names all of it. `autopilot show`
   counts the wakes: `Wakes: 6 of 24 used today`. ([#83](https://github.com/jbutton/herdr-projects/pull/83),
   [when today's wakes are used](docs/autopilot.md#when-todays-wakes-are-used))
+- After a break the board no longer acts on old state. A reading that a usage window is full counts as unknown after 12
+  hours with nothing newer: one waiting task goes on, and the rest follow once its first answer gave a new reading. An
+  autopilot wake that was lost while the coordinator's program started no longer makes your next message an autopilot
+  turn, and it is sent again later. `coordinator restart` starts the program on the model that `coordinator.agent` names
+  now. ([#84](https://github.com/jbutton/herdr-projects/pull/84),
+  [an old full reading](docs/extra-usage.md#an-old-full-reading))
 - With `merge.checks required`, a merge waits for every run of a required check. Where a workflow runs for both the push
   and the pull request, only the newer run was looked at, so a merge was tried while the older one still went, and the
   task stopped at approval with `Pull request could not merge`. A run not listed yet is waited for too, and a merge that
   GitHub refuses while a required check runs goes on waiting.
-  ([#84](https://github.com/jbutton/herdr-projects/pull/84),
+  ([#85](https://github.com/jbutton/herdr-projects/pull/85),
   [only the required checks](docs/how-work-gets-done.md#only-the-required-checks))

@@ -102,6 +102,30 @@ fn out_of_the_box_the_coordinator_is_claude_code_on_its_defaults_whatever_the_wo
     assert_eq!(choice().map(Value::Object), Some(json!({ "kind": "claude", "model": "claude-haiku-5-5", "effort": "" })));
 }
 
+/// The model of `coordinator.agent` changed while it ran: a restart resumes the conversation on it, for each program
+/// that takes a model then; with no model set, none is passed.
+#[test]
+fn a_restart_resumes_on_the_model_the_setting_names_now_and_on_none_where_it_names_none() {
+    for (kind, resume, flag, one, two) in [("claude", "--resume", "--model", "opus", "sonnet"), ("codex", "resume", "-m", "gpt-x", "gpt-y"), ("kimi", "--session", "-m", "k-one", "k-two")] {
+        let w = coord_world_with(json!({ "coordinator.agent": format!("{kind}/{one}") }));
+        w.script(json!({ "coordinator": [{ "said": "Hello.", "session": "its-session" }] }));
+        cli(&["coordinator", "tell", "hello"]);
+        // A conversation the board can find to resume: Claude Code's is in its files, the others' is named by herdr.
+        if kind == "codex" { let f = w.base.join("codex/sessions/2026/01/01/rollout-its-session.jsonl"); std::fs::create_dir_all(f.parent().unwrap()).unwrap(); std::fs::write(f, "{}\n").unwrap(); }
+        assert_eq!(arg(&w, flag), one, "{kind}");
+        set_value("coordinator.agent", &json!(format!("{kind}/{two}")), &Scope::you()).unwrap();
+        cli(&["coordinator", "restart"]);
+        assert!(!arg(&w, resume).is_empty(), "{kind}: the same conversation: {:?}", agents(&w)[0].at("agent").at("args"));
+        assert_eq!(arg(&w, flag), two, "{kind}");
+        assert!(!look(&w.socket).stale, "{kind}");
+        set_value("coordinator.agent", &json!(kind), &Scope::you()).unwrap();
+        cli(&["coordinator", "restart"]);
+        assert!(!arg(&w, resume).is_empty(), "{kind}");
+        assert_eq!(arg(&w, flag), "", "{kind}: no model set, none passed");
+        drop(w);
+    }
+}
+
 /// A program whose conversation the board does not read (Kimi Code) is named its conversation by herdr's integration,
 /// once its first message went in. A restart right then reopens it: the id is taken before its terminal goes.
 #[test]

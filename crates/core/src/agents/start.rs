@@ -45,10 +45,12 @@ pub fn start_args(k: &str, o: &StartOpts) -> Res<Vec<String>> {
 /// The arguments that start it on its model. OpenCode 2 takes none: its conversation is made on the model first and
 /// opened (opencode_v2.rs), and a reopened one keeps the model it has.
 fn model_start(k: &str, o: &StartOpts) -> Res<Vec<String>> {
-    if k != "opencode" || !super::opencode_v2::is_v2() { return Ok(model_args(k, &o.model)); }
+    if model_on_resume(k) { return Ok(model_args(k, &o.model)); }
     if !o.resume.is_empty() { return Ok(vec![]); }
     Ok(vec!["--session".into(), super::opencode_v2::new_session(&o.folder, &o.model)?])
 }
+/// Can a conversation this program reopens be given a model? Not by OpenCode 2 (`model_start`).
+pub fn model_on_resume(k: &str) -> bool { k != "opencode" || !super::opencode_v2::is_v2() }
 /// The board's arguments the installed version of this program does not take yet (kinds.rs `since`). A version that
 /// cannot be read is taken to be new.
 pub fn too_new(k: &str) -> Vec<&'static str> {

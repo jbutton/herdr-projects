@@ -26,6 +26,7 @@ pub fn carry_on(id: &str, raised: bool) -> Res<Said> {
     if crate::stop_hold::yours::stopped_by_you(&cur) && !raised { return crate::stop_hold::yours::carry_on(&cur); } // stopped by you: you carry it on
     if !stopped_at_limit(&cur) { crate::fail!("{cid} was not stopped at a limit."); }
     let ls = cur.at("limitStop").clone();
+    if ls.s("what") == "usage" && !raised { crate::usage::first::put_first(ls.s("limit"), &cid, now()); } // on an old reading, the others wait for its answer
     // Stopped at its run window's end (run_window/pause.rs): late when the window opened long before; what it kept.
     if ls.s("what") == "window" { if raised { crate::run_window::pause::mark_late(&cur); } if !ls.s("then").is_empty() { return crate::run_window::pause::carry_on(&cur, raised); } }
     let done = |out: &Said, msg: String| { let t = get(&cid).unwrap_or_else(|| out.task.clone()); say(t, if out.msg.starts_with("queued") { out.msg.clone() } else { msg }) };
