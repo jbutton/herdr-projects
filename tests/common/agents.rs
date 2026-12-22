@@ -57,6 +57,18 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             if refused { st["canonical"] = json!(st.i("canonical") - 1); }
             let canonical = format!("input contains a {}-byte line but the terminal is in canonical mode with a 1024-byte limit; wait for the shell prompt and retry", typed.len().max(1025));
             if refused && !st.b("canonicalLate") { return fail("invalid_input", &canonical); }
+            // `silent`: that many starts of the kind come up as a program that draws nothing (its launch line stays the
+            // last on the screen) or only `silentShows`, and never reads a key. As real herdr 0.9.3 shows one: codex
+            // is `unknown` and its start times out after a minute, any other is `idle` at once.
+            if st.at("silent").i(&kind) > 0 {
+                st["silent"][&kind] = json!(st.at("silent").i(&kind) - 1);
+                let codex = kind == "codex";
+                let screen = if st.at("silentShows").is_string() { st.t("silentShows") } else { format!("user@host:{cwd}$ {typed}\n") };
+                st["panes"][pi]["agent"] = json!({ "kind": kind, "name": arg2, "status": if codex { "unknown" } else { "idle" }, "seq": 0, "args": rest, "pid": 5000000, "silent": true, "screen": screen });
+                if codex { sw::clock::advance(60000); return fail("timeout", "timed out waiting for agent startup"); }
+                let p = st["panes"][pi].clone();
+                return ok(json!({ "type": "agent_started", "agent": F::agent_out(&p) }));
+            }
             let seq = st.i("seq") + 1; st["seq"] = json!(seq);
             let mut a = json!({ "kind": kind, "name": arg2, "status": "idle", "seq": seq, "args": rest, "pid": 5000000 + seq });
             if st.i("slowStart") > 0 { a["boot"] = json!(st.i("slowStart")); }
@@ -92,6 +104,8 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             let typed = read_named(&argv.get(3).cloned().unwrap_or_default());
             // Its program has ended: herdr types the text into the pane's shell, which runs it.
             if st["panes"][pi].b("ended") { arr(&mut st["panes"][pi], "shellTyped").push(json!(typed)); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
+            // A silent program: its terminal echoes the text, and nothing else moves.
+            if st["panes"][pi]["agent"].b("silent") { let a = &mut st["panes"][pi]["agent"]; a["screen"] = json!(format!("{}{typed}\n", a.s("screen"))); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
             // Its own start-up screen (held_screen): the text is lost, its enter picks the first choice, the counters move.
             if st["panes"][pi]["agent"].b("held") { arr(&mut st["panes"][pi]["agent"], "lost").push(json!(typed)); F::bump(&mut st, pi, "done", true); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
             let box_ = st["panes"][pi]["agent"].at("box").clone();
@@ -112,6 +126,7 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
         "send-keys" => {
             let keys: Vec<String> = argv[3..].to_vec();
             if st["panes"][pi].b("ended") { arr(&mut st["panes"][pi], "shellTyped").extend(keys.iter().map(|k| json!(k))); return ok(json!({ "type": "ok" })); }
+            if st["panes"][pi]["agent"].b("silent") { return ok(json!({ "type": "ok" })); }
             let a = &mut st["panes"][pi]["agent"];
             arr(a, "keys").extend(keys.iter().map(|k| json!(k)));
             let enter = keys.iter().any(|k| k == "enter");

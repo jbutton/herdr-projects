@@ -32,6 +32,7 @@ use std::path::{Path, PathBuf};
 pub struct Plan { pub brief: Box<dyn Fn(&Obj, &Path) -> String>, pub own: Option<Own> }
 /// Such a verdict: how its file is read, the row while it runs, and its tab's name.
 pub struct Own { pub parse: fn(&str) -> Res<Obj>, pub doing: &'static str, pub tab: &'static str }
+const UNSENT: &str = "the reviewer did not start: its brief sits unsent in its box";
 fn sleep(ms: i64) { crate::clock::pause(ms.max(0) as u64); }
 #[allow(clippy::too_many_arguments)]
 pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, to_land: bool, ch: &Obj, check: &str, plan: Option<&Plan>) -> Res<Reviewed> {
@@ -101,11 +102,15 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         t = g.set(|t| { t.obj_mut("link").put("reviewer", json!({ "pane": pane, "tab": made.tab, "terminal": made.terminal, "agent": name, "kind": rkind })); t.put("reviewSession", x.session.clone().map(Value::String).unwrap_or(Value::Null)); })?;
         flow::sidebar::tell_sidebar(&t); // the reviewer's pane has its entry in herdr's sidebar from the start
         let opts = |hook: Vec<String>| start::StartOpts { model: rmodel.clone(), effort: reffort.clone(), fast: Some(who.fast), access: who.access.clone(), session: x.session.clone().unwrap_or_default(), extra: hook, folder: folder.clone(), no_hooks: true, no_mcp: true, ..Default::default() };
+        let launch = std::cell::RefCell::new(String::new()); // the command it was started with
         let start_with = |hook: Vec<String>| -> Res<()> {
             let args = start::start_args(&rkind, &opts(hook))?;
+            launch.replace(std::iter::once(crate::agents::kinds::program(&rkind).to_string()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" "));
+            let start = start_failed::Start { kind: &rkind, setting: "reviewer.agent", again: "retry the review" };
             let r = match plan { Some(Plan { own: Some(_), .. }) => crate::plan::sandbox::start_boxed(&api, &get(id).unwrap_or(t.clone()), &name, &rkind, &pane, &args), Some(_) => crate::plan::sandbox::start_program(&api, &get(id).unwrap_or(t.clone()), &name, &rkind, &pane, &args, "reviewer"), None => api.agent_start(&name, &rkind, &pane, &args, 60000).map(|_| ()) };
-            match r { Ok(()) => { crate::submit::settle(&api, &pane, &std::iter::once(crate::agents::kinds::program(&rkind).to_string()).chain(args).collect::<Vec<_>>().join(" ")); Ok(()) } Err(e) if e.code == "agent_not_ready" => Ok(()),
-                Err(e) => Err(start_failed::say(&api, &start_failed::Start { kind: &rkind, setting: "reviewer.agent", again: "retry the review" }, &pane, &e.message, &crate::store::files::dir_of(id).join("runner.log")).into()) }
+            match r { Ok(()) => { crate::submit::settle(&api, &pane, &launch.borrow()); Ok(()) } Err(e) if e.code == "agent_not_ready" => Ok(()),
+                Err(e) if start_failed::silent(&api, &start, &pane, &e.message) => Ok(()), // it runs and shows nothing of use: the looks at its screen decide
+                Err(e) => Err(start_failed::say(&api, &start, &pane, &e.message, &crate::store::files::dir_of(id).join("runner.log")).into()) }
         };
         if let Err(e) = start_with(x.hook.clone()) { if x.hook.is_empty() { return Err(e); } start_with(vec![])?; } // once more without the hook arguments
         let tl = task_line_as(&t, "reviewer", round);
@@ -118,7 +123,8 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         let until = review_until(ch);
         let every = ms("HERDR_PROJECTS_POLL_MS", 3000);
         let (mut sent, mut sent_at, mut quiet_since, mut comp_at_send) = (false, 0i64, 0i64, Value::Null);
-        let mut watch = review_stuck::Watch::default();
+        let mut watch = review_stuck::Watch::new(launch.take(), &brief, started_at);
+        let mut lost_at = 0i64; // when the board gave up on its brief being taken
         let mut waited: Vec<i64> = vec![]; // its own turn-end reports while its helpers were still at work
         // Its turn ended while helpers it started are still at work (agents/helpers.rs): their answers start it again.
         let helpers_at_work = |ev: Option<&Value>| { let w = why_stopped(&get(id).unwrap_or(t.clone()), "reviewer", ev); w.turn.as_ref().map(|x| x.error.is_empty()).unwrap_or(false) && still_at_work(&w.kind, w.turn.as_ref(), started_at) };
@@ -169,7 +175,9 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
             });
             if let Some(why) = watch.look(&api, &pane, now(), blocked, sent, works) { stuck = Some(why); break; }
             let at_rest = a.as_ref().map(|a| a.s("agent_status") == "idle" || a.s("agent_status") == "done").unwrap_or(false);
-            if !sent && at_rest {
+            // Its brief was not taken, but its screen moves: it is alive, and the text sits in its box.
+            if lost_at > 0 && at_rest && watch.moved_since(lost_at) { error = UNSENT.into(); break; }
+            if !sent && at_rest && !watch.undrawn(&api, &pane) {
                 match crate::submit::hand(&api, &pane, &brief) { Ok(m) => { crate::store::said_by::note_board(id, &brief); comp_at_send = a.as_ref().map(|a| a.at("completion_seq").clone()).unwrap_or(Value::Null); *mark_cell.borrow_mut() = m; sent = true; sent_at = now(); } Err(e) => { if !["agent_blocked", "agent_not_ready", crate::submit::gone::GONE].contains(&e.code.as_str()) { sent = true; sent_at = now(); } } }
             } else if mark_cell.borrow().is_some() && a.is_some() {
                 // The brief was typed: did the reviewer start on it? If not, enter is pressed again; never typed twice.
@@ -177,7 +185,10 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
                 let r = crate::submit::look(&api, &pane, &mut m, Some(&brief_shown));
                 *mark_cell.borrow_mut() = Some(m);
                 if r == "took" || r == "unknown" { *mark_cell.borrow_mut() = None; }
-                else if r == "lost" { error = "the reviewer did not start: its brief sits unsent in its box".into(); break; }
+                else if r == "lost" {
+                    if api.shell_in_front(&pane) { error = UNSENT.into(); break; }
+                    *mark_cell.borrow_mut() = None; lost_at = now(); // standing still, it is ended as stuck
+                }
             } else if sent && !reads && at_rest && a.as_ref().map(|a| a.at("completion_seq") != &comp_at_send && !a.at("completion_seq").is_null()).unwrap_or(false) && now() - sent_at > ms("HERDR_PROJECTS_ENDED_MS", 5000) {
                 // A program whose conversation the board does not read: herdr saw it finish a turn since the brief, and
                 // still no verdict 15 seconds later.

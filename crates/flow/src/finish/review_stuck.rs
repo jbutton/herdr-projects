@@ -4,7 +4,9 @@
 //! `review.timeout` alone limits it. One that shows a dialog waits for you, and is never ended for it.
 use super::review_fallback::Cut;
 use crate::agents::read_turn::Turn;
+use crate::agents::hand_limits::as_typed;
 use crate::herdr::Herdr;
+use crate::submit::{drawn, flat, undrawn};
 use crate::watcher::pace::{last_lines, words_of};
 
 /// An empty screen for this long: its program never started.
@@ -13,21 +15,31 @@ pub const EMPTY_MS: i64 = 90_000;
 pub const STILL_MS: i64 = 5 * 60_000;
 /// Its screen is read this often.
 const LOOK_MS: i64 = 5000;
+/// The longest a start itself takes, herdr's minute for it and the board's for its first drawing: an empty screen after
+/// it was empty all that time. Longer, and the machine slept.
+const START_MS: i64 = 150_000;
 /// Nobody looked for longer than this (the machine slept, herdr was down): the count starts again.
 const GAP_MS: i64 = 60_000;
 const AGAIN: &str = "The reviewer was started again: its ";
 
 /// What the looks at one reviewer's screen saw. `seen`: the last look; `since`: when its words last changed; `filled`:
-/// when it last showed anything; `told`: a look since its brief went in; `moved`: its words changed after such a look.
+/// when it last showed anything; `told`: a look since its brief went in; `moved`: its words changed after such a look;
+/// `turned`: when they last changed between two looks. `launch`, `brief`: what the board itself put on the screen.
 #[derive(Default)]
-pub struct Watch { words: String, seen: i64, since: i64, filled: i64, told: bool, moved: bool, over: bool }
+pub struct Watch { launch: String, brief: String, started: i64, words: String, seen: i64, since: i64, filled: i64, turned: i64, told: bool, moved: bool, over: bool }
 impl Watch {
+    /// `launch`: the command that started it at `started`. `brief`: what is typed into it.
+    pub fn new(launch: String, brief: &str, started: i64) -> Watch { Watch { launch, brief: flat(&as_typed(brief)), started, ..Default::default() } }
+    /// Nothing is typed into it before it has drawn something.
+    pub fn undrawn(&self, api: &Herdr, pane: &str) -> bool { !self.over && undrawn(api, pane, &self.launch) }
+    /// Did its words change since `at`? It is alive then, whatever became of its brief.
+    pub fn moved_since(&self, at: i64) -> bool { self.turned > at }
     /// One pass of the waiting loop: why the reviewer is stuck, or None. `sent`: its brief went in. `works`: does its
     /// saved turn show work? None: the board does not read this program's conversations, so new words on its screen
     /// after the brief stand for it. Asked only when the screen says it is stuck.
     pub fn look(&mut self, api: &Herdr, pane: &str, now: i64, dialog: bool, sent: bool, works: impl FnOnce() -> Option<bool>) -> Option<&'static str> {
         if self.over { return None; }
-        if dialog { self.seen = 0; return None; }
+        if dialog { self.seen = 0; self.started = 0; return None; }
         if self.seen > 0 && now - self.seen < LOOK_MS { return None; }
         // Never a deep read: it would scroll its view. No agent there yet: its terminal's own screen.
         let screen = api.agent_read(pane, "visible", None).or_else(|_| api.pane_read(pane, "visible", None)).ok()?;
@@ -37,10 +49,15 @@ impl Watch {
     }
     fn saw(&mut self, screen: &str, now: i64, sent: bool) -> Option<&'static str> {
         let words = words_of(&last_lines(screen));
+        // Only the board's own words on it, the launch command or an echo of the brief: the program has shown nothing.
+        let empty = screen.trim().is_empty() || !drawn(screen, &self.launch) || (sent && self.brief.ends_with(&flat(screen)));
         let first = self.seen == 0 || now - self.seen > GAP_MS;
         let changed = words != self.words;
         if first || changed { self.since = now; }
-        if first || !screen.trim().is_empty() { self.filled = now; }
+        if first || !empty { self.filled = now; }
+        let started = std::mem::take(&mut self.started);
+        if empty && started > 0 && now - started <= START_MS { self.filled = started; }
+        if changed && !first { self.turned = now; }
         self.moved |= changed && self.told;
         self.told |= sent;
         self.seen = now;

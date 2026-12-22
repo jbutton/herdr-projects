@@ -63,7 +63,8 @@ still runs, is judged at the gate and shows on the review page and in the task p
 Until the reviewer's first saved turn shows work, the board reads its screen every few seconds, and ends it when either
 holds:
 
-- **Empty:** its screen has shown nothing for 90 seconds.
+- **Empty:** its screen has shown nothing for 90 seconds since it was started. The command that started it, or the
+  brief its terminal only echoes, is nothing. The brief is typed in once the program has drawn something.
 - **Still:** the words on its screen have not changed for 5 minutes. A spinner, a timer or a token count that moves is
   no new word.
 
@@ -75,6 +76,10 @@ question's options works the same way.
 - **Work** is a word, a token count, a finished turn or an error in its saved conversation. From then on only
   `review.timeout` limits it, however long a build keeps its screen still. The board does not read every program's
   conversation (OpenCode's, say): for those, new words on the screen after the brief went in count as work.
+- **A start herdr gives up on** (Codex, after a minute) counts too, as long as the program still runs and its screen does
+  not say what is wrong. A sign-in page or an unknown argument fails the review at once, as ever.
+- **A brief it does not take**, on a screen that stands still, is such a freeze. On a screen that moves the review fails
+  with `its brief sits unsent in its box`.
 - **A dialog** herdr reports is not a freeze: the task says the review needs you, for as long as it takes.
 - A gap of more than a minute in the looks (the machine slept) starts the count again.
 

@@ -15,6 +15,7 @@ pub struct Why { pub short: String, pub next: String, pub auth: bool }
 /// starts it again ("delegate again").
 pub struct Start<'a> { pub kind: &'a str, pub setting: &'a str, pub again: &'a str }
 
+const NOT_UP: &str = "did not come up within a minute";
 static MODEL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\bmodel\b[^\n]{0,80}\b(not found|does not exist|doesn't exist|unknown|invalid|not supported|unsupported|not available|isn't available|no access|not allowed)\b|\b(unknown|invalid|unsupported) model\b").unwrap());
 static ARG: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)unexpected argument|unknown (option|argument|flag)|unrecognized (option|argument)|invalid (option|argument)").unwrap());
 static LOGIN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)/login\b|sign in with chatgpt|please (log|sign) ?in|select login method|log ?in to (continue|use)|not (logged|signed) in|run [`']?\w+ login").unwrap());
@@ -70,10 +71,17 @@ pub fn explain(s: &Start, said: &str, screen: &str) -> Why {
     }
     if said.contains("herdr did not answer") { return why("herdr did not answer in time".into(), format!("Check that herdr is running and answers (`herdr workspace list`), then {again}.")); }
     if said.contains("timed out waiting for agent startup") {
-        return why(format!("{k} did not come up within a minute"), format!("Look at its terminal: whatever it shows (an update, a question, an error) is in the way. Deal with that, then {again}."));
+        return why(format!("{k} {NOT_UP}"), format!("Look at its terminal: whatever it shows (an update, a question, an error) is in the way. Deal with that, then {again}."));
     }
     let first = said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("it could not be started");
     why(first.trim_end_matches('.').chars().take(160).collect(), format!("Fix what herdr reports, then {again}."))
+}
+/// herdr waited its minute for a program that runs on in its pane (herdr names it there), and nothing on the screen says
+/// what is in the way: it has drawn nothing yet, or stands still.
+pub fn silent(api: &Herdr, s: &Start, pane: &str, said: &str) -> bool {
+    const LATE: &str = "timed out waiting for agent startup";
+    said.contains(LATE) && api.agent_get(pane).ok().flatten().is_some() && !api.shell_in_front(pane)
+        && explain(s, LATE, &screen_of(api, pane)).short.ends_with(NOT_UP)
 }
 /// The whole account: what went wrong, what herdr said, the terminal's last lines, and where to look further.
 pub fn detail(w: &Why, said: &str, screen: &str, look: &str, log: &Path) -> String {

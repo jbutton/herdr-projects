@@ -1,6 +1,7 @@
 //! A reviewer that never starts (an empty screen) or stands still before its first work (the same words on it) is ended
 //! long before `review.timeout`, started once more, then `reviewer.fallback` reviews. One that is slow but moves, one
 //! whose saved turn shows work, and one that shows a dialog are left alone. The clock is the test's own: no test waits.
+//! A program silent from its start is played as real herdr shows it (`silent`, tests/common/agents.rs).
 use crate::common;
 use common::*;
 use serde_json::{json, Value};
@@ -11,6 +12,7 @@ use sw::store::handovers::{handover_line, handovers};
 use sw::store::reviews::{review_history, review_round};
 
 const MIN: i64 = 60_000;
+const REVIEWER: &str = "agent start sw-proj-1-r "; // the call that starts the first task's
 fn pass() -> Value { json!({ "verdict": { "meets": true, "findings": [], "text": "Looks right." } }) }
 fn starts(w: &World) -> Vec<String> { calls(w).iter().filter(|c| regex::Regex::new(r"^agent start \S+-r ").unwrap().is_match(c)).map(|c| c.split(' ').nth(4).unwrap_or("").to_string()).collect() }
 /// What the task said while its reviewer was waited for: (stage, msg), each once in a row.
@@ -20,7 +22,7 @@ type Said = Rc<RefCell<Vec<(String, String)>>>;
 /// time it does, the reviewer's screen is `screen` of the time since its program started; `ends`: at that time, the
 /// rest of its scripted turn comes. The task as the review left it, how long that took, and what it said meanwhile.
 fn reviewed(w: &World, script: Vec<Value>, screen: impl Fn(i64) -> String + 'static, ends: i64) -> (Obj, i64, Said) {
-    unsafe { std::env::set_var("HERDR_PROJECTS_POLL_MS", "5000") }
+    unsafe { std::env::set_var("HERDR_PROJECTS_POLL_MS", "5000"); std::env::set_var("HERDR_PROJECTS_READY_STEP_MS", "400") }
     w.script(json!({ "worker": [step(1)], "reviewer": script }));
     let id = w.add("Reviewed");
     let from = sw::clock::now();
@@ -33,6 +35,7 @@ fn reviewed(w: &World, script: Vec<Value>, screen: impl Fn(i64) -> String + 'sta
         if heard.borrow().last() != Some(&now) { heard.borrow_mut().push(now); }
         let pane = t.at("link").at("reviewer").t("pane");
         let Some(pi) = fake.st.borrow().arr("panes").iter().position(|p| !pane.is_empty() && p.s("pane_id") == pane && p.at("agent").is_object()) else { return };
+        if fake.st.borrow()["panes"][pi].at("agent").b("silent") { return; } // it draws nothing more (agents.rs)
         let term = fake.st.borrow()["panes"][pi].t("terminal_id");
         if on.0 != term { on = (term, sw::clock::now()); }
         let ran = sw::clock::now() - on.1;
@@ -127,4 +130,63 @@ fn a_reviewer_that_shows_a_dialog_still_needs_you_however_long() {
     assert_eq!(starts(&w).len(), 1);
     assert!(took >= 12 * MIN, "{took}");
     assert!(said.borrow().contains(&("reviewneeds".into(), "The reviewer shows a dialog: open it and answer".into())), "{said:?}");
+}
+
+/// A review whose first reviewers, of `kind`, are silent `times` times and show only `shows` (None: their launch line);
+/// whoever comes after them passes the work.
+fn silent(kind: &str, times: i64, shows: Option<&str>, other: &str) -> (World, Obj, i64, Said) {
+    let w = world_with(Opts { repo: true, settings: json!({ "worker.agent": "pi", "reviewer.agent": kind, "reviewer.fallback": other }), ..Default::default() });
+    w.patch(|s| { s["silent"] = json!({ kind: times }); if let Some(x) = shows { s["silentShows"] = json!(x); } });
+    let (t, took, said) = reviewed(&w, vec![pass()], |_| "Reading\n".into(), 0);
+    (w, t, took, said)
+}
+fn counted_once(t: &Obj) { assert_eq!((review_round(t), review_history(t).iter().map(|e| e.b("error")).collect::<Vec<_>>()), (1, vec![false])); }
+
+#[test]
+fn a_program_that_draws_nothing_from_its_start_is_started_again_after_90_seconds() {
+    // Its launch line still on the screen, or the screen cleared: herdr's `idle` (claude) and its start timeout (codex).
+    for (kind, shows) in [("codex", None), ("codex", Some("")), ("claude", None), ("claude", Some("\n"))] {
+        let (w, t, took, said) = silent(kind, 1, shows, "none");
+        passed(&t);
+        assert_eq!(starts(&w), vec![kind, kind], "{shows:?}");
+        assert!((90_000..110_000).contains(&took), "{kind} {shows:?}: {took}");
+        counted_once(&t);
+        assert!(msgs(&said).iter().any(|m| m == "The reviewer was started again: its screen stayed empty for 90 seconds"), "{kind} {shows:?}: {said:?}");
+    }
+}
+
+#[test]
+fn a_program_silent_from_its_start_twice_hands_over_empty_or_frozen() {
+    for (kind, other) in [("codex", "claude"), ("claude", "codex")] {
+        for (shows, why, most) in [(None, "stayed empty for 90 seconds", 4 * MIN), (Some("Starting up\n"), "stood still for 5 minutes", 13 * MIN)] {
+            let (w, t, took, _) = silent(kind, 2, shows, other);
+            passed(&t);
+            assert_eq!(starts(&w), vec![kind, kind, other], "{shows:?}");
+            assert_eq!(handovers(&t).iter().map(handover_line).collect::<Vec<_>>(), vec![format!("{other} took over the review from {kind}: its screen {why}, still after 2 tries")]);
+            assert!(took < most, "{kind} {shows:?}: {took}");
+            counted_once(&t);
+        }
+    }
+}
+
+#[test]
+fn a_start_that_times_out_on_a_screen_that_says_why_fails_at_once_as_before() {
+    let (w, t, took, _) = silent("codex", 1, Some("Welcome to Codex\n> 1. Sign in with ChatGPT\n"), "none");
+    assert_eq!((t.s("stage"), starts(&w).len()), ("failed", 1), "{}", t.s("msg"));
+    assert!(t.at("failure").s("detail").contains("odex is not logged in"), "{}", t.at("failure"));
+    assert!(took < 90_000, "{took}");
+}
+
+#[test]
+fn a_live_reviewer_that_does_not_take_its_brief_still_says_so() {
+    let w = world_with(Opts { repo: true, settings: json!({ "reviewer.agent": "claude" }), ..Default::default() });
+    // The text sits in its box, enter does nothing, and its screen goes on moving.
+    w.patch(|s| s["deaf"] = json!(99));
+    let screen = |ms: i64| format!("Tip: {}\n", ["alpha", "bravo", "charlie"][(ms / 20_000 % 3) as usize]);
+    let fake = w.fake.clone();
+    w.during(REVIEWER, move || { fake.st.borrow_mut()["swallow"] = json!(1); });
+    let (t, took, _) = reviewed(&w, vec![pass()], screen, 0);
+    assert_eq!((t.s("stage"), starts(&w).len()), ("failed", 1), "{}", t.s("msg"));
+    assert!(t.at("failure").s("detail").contains("its brief sits unsent in its box"), "{}", t.at("failure"));
+    assert!(took < 3 * MIN, "{took}");
 }
