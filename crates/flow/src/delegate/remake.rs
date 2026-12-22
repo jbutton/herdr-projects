@@ -4,6 +4,7 @@
 use super::worktree::copy_includes;
 use crate::err::Res;
 use crate::json::*;
+use crate::plan::{lock::lock, untouched::ignored_mark};
 use crate::runner::{sh, Guard};
 use crate::store::failures::failure_patch;
 use crate::store::repos::{cwd_of, folder_of, git_out, git_slow};
@@ -21,6 +22,19 @@ pub fn nothing_left(t: &Obj) -> bool { t.b(REMOVED) && !(t.b("worktree") && Path
 /// What a restored task says then.
 pub fn gone_words(t: &Obj) -> String { format!("Its branch {} is gone: an agent started on it begins afresh.", t.s("branch")) }
 
+/// Made again and set up, before anything reads it or an agent starts in it. None: its setup failed, or was called off.
+/// A plan that waits for its yes compares the worktree with what stood there when it was asked for (plan/untouched.rs):
+/// that is this new worktree now, what git ignores in it as its setup left it, and read-only again as it was.
+pub fn ready(id: &str, g: &mut Guard, t: Task) -> Res<Option<Task>> {
+    if !t.b(REMOVED) { return Ok(Some(t)); }
+    let (marked, locked) = (t.at("plan").at("ignored").is_object(), t.at("plan").b("locked"));
+    let t = remake(g, t)?;
+    let Some(t) = set_up(id, g, t)? else { return Ok(None) };
+    if !marked && !locked { return Ok(Some(t)); }
+    let ignored = if marked { ignored_mark(&cwd_of(&t), None) } else { None };
+    let locked = locked && lock(&t);
+    Ok(Some(g.set(|t| { let p = t.obj_mut("plan"); p.put("locked", locked); if let Some(i) = ignored { p.put("ignored", i); } })?))
+}
 pub fn remake(g: &mut Guard, t: Task) -> Res<Task> {
     if !t.b(REMOVED) { return Ok(t); }
     if nothing_left(&t) { crate::fail!("Its worktree was removed when it was archived, and its branch {} is gone. Delegate it again: an agent begins afresh.", t.s("branch")); }
@@ -31,7 +45,10 @@ pub fn remake(g: &mut Guard, t: Task) -> Res<Task> {
         copy_includes(&root, Path::new(&wt), &list_of(&setting("workspace.include", Some(&t))));
     }
     // Set up again before its agent starts, or before its check where none does.
-    g.set(|t| { t.del(REMOVED); t.put("fresh", true); t.put("setupPending", true); })
+    g.set(|t| { t.del(REMOVED); t.put("fresh", true); t.put("setupPending", true);
+        // What a plan knew of the old one's ignored files, and its lock, went with it.
+        if t.at("plan").is_object() { let p = t.obj_mut("plan"); p.del("ignored"); p.put("locked", false); }
+    })
 }
 /// The repo prepares a fresh worktree itself: setup runs as a plain subprocess, before the agent starts. None: it
 /// failed, and the task says so, or the start was called off.

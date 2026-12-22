@@ -11,7 +11,7 @@ use crate::disk::gb;
 use crate::flow::git::{has_origin, head_of};
 use crate::herdr::busy::found;
 use crate::json::*;
-use crate::leftovers::{procs::in_folder, then_say};
+use crate::leftovers::{procs::{folder_of as pid_folder, in_folder, own_line}, then_say};
 use crate::runner::{claim, release, spawn_claimed};
 use crate::store::fetch::quiet_git;
 use crate::store::files::with_lock_wait;
@@ -80,11 +80,26 @@ pub(super) fn holds(t: &Task, wt: &Path) -> Option<String> {
         Ok(_) => return Some("uncommitted changes".into()),
         Err(_) => return Some("git could not look at it".into()),
     }
+    if marked_edits(wt) { return Some("uncommitted changes".into()); }
+    // A worktree of its own in an ignored folder (an agent's, in `.claude/worktrees`) is work, not build output.
+    let trees = git_out(wt, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    if let Some(p) = trees.lines().filter_map(|l| l.strip_prefix("worktree ")).map(|p| real(Path::new(p))).find(|p| *p != here && p.starts_with(&here)) { return Some(format!("another worktree is in it: {}", crate::store::marks::tilde(&p.display().to_string()))); }
     // Its space closed a moment ago: what ran in it may still be ending.
     let until = now() + settle_ms();
-    let mut runs = in_folder(wt);
-    while !runs.is_empty() && now() < until { std::thread::sleep(std::time::Duration::from_millis(100)); runs = in_folder(wt); }
+    // What this runs under too (the board, the shell it was opened from), which in_folder leaves out.
+    let above: Vec<i32> = own_line().into_iter().filter(|p| pid_folder(*p).is_some_and(|d| real(&d).starts_with(&here))).collect();
+    let mut runs = if above.is_empty() { in_folder(wt) } else { above.clone() };
+    while above.is_empty() && !runs.is_empty() && now() < until { std::thread::sleep(std::time::Duration::from_millis(100)); runs = in_folder(wt); }
     (!runs.is_empty()).then(|| InUse { ctx: "", what: runs.into_iter().map(|p| found(p as i64)).collect() }.line(t.s("id")))
+}
+/// An edit to a file git was told not to look at (`update-index --skip-worktree`, `--assume-unchanged`): its status
+/// says nothing of one. A file a sparse checkout left out is not there, and holds nothing.
+fn marked_edits(wt: &Path) -> bool {
+    let Ok(all) = git_out(wt, &["ls-files", "-v", "-s", "-z"]) else { return true };
+    all.split('\0').filter(|e| e.starts_with(|c: char| c == 'S' || c.is_ascii_lowercase())).any(|e| {
+        let Some((head, path)) = e.split_once('\t') else { return true };
+        std::fs::symlink_metadata(wt.join(path)).is_ok() && git_out(wt, &["hash-object", "--", path]).ok().as_deref() != head.split(' ').nth(2)
+    })
 }
 /// Whether the task's own work has landed, once nothing in the worktree would be lost: every commit it is on (its
 /// branch's `tip`, and where the worktree stands) has landed or is at a remote. Err: why it is kept.

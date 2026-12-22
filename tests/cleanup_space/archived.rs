@@ -10,6 +10,9 @@ use sw::actions::{archive, finish_line, talk};
 use sw::json::*;
 use sw::store::settings::{change::set_value, lookup::Scope};
 
+/// Work git's status does not show, and a task archived while its plan waits.
+mod more;
+
 fn on(scope: &Scope) { set_value("archive.cleanup", &json!(true), scope).unwrap(); }
 /// A world with an origin, the setting on, and `merge.by none`: work lands through code review on GitHub.
 fn cleaning() -> World { cleaning_with(json!({})) }

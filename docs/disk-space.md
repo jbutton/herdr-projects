@@ -69,7 +69,8 @@ It holds for every way a task is archived: by hand, with `archive --done`, with 
 after the archive, by a done task's clean-up (`workspace.teardown` runs first), and only where nothing is lost:
 
 - **No unsaved file**, untracked ones included, and no merge, rebase, cherry-pick, revert or bisect under way. What git
-  ignores (logs, build output, a copied `.env`) goes with it.
+  ignores (logs, build output, a copied `.env`) goes with it, but not another git worktree in an ignored folder: that
+  keeps it. So does an edit to a file marked `skip-worktree` or `assume-unchanged`.
 - **Every commit is safe:** on a branch a remote has, asked of the remote at that moment, or landed. A squash merge
   counts as landed where the board made the merge, or GitHub says the pull request with that commit was merged.
 - **Nothing uses it:** no process runs from it (nothing is ended for it), its herdr space is closed, and no other task

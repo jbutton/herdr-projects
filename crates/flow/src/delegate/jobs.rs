@@ -71,7 +71,8 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     let api = flow::task::h(&t);
     let root = folder_of(t.s("id"));
     let label = flow::sidebar::space_label(&t);
-    t = remake::remake(g, t)?; // its worktree, where archiving removed it
+    let Some(ready) = remake::ready(id, g, t)? else { return Ok(()) }; // its worktree, where archiving removed it
+    t = ready;
     // The plan has its yes: this start is the build's (plan/build.rs).
     if plan::approved(&t) && !t.at("plan").b("built") { return plan::build::start_build(id, g); }
     // The plan was taken off while its step was open: the plan written is built as it stands (with none, the work starts).
@@ -198,8 +199,8 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task, relaunch: bool) -> Res<()
         if !waiting.is_empty() { flow::send::deliver(&t, &waiting.join("\n\n"), None, false)?; }
         return Ok(());
     }
-    let remade = t.b(remake::REMOVED);
-    t = remake::remake(g, t)?; // its worktree, where archiving removed it
+    let Some(ready) = remake::ready(id, g, t)? else { return Ok(()) }; // its worktree, where archiving removed it
+    t = ready;
     if pane.is_none() {
         let ws = if t.at("link").b("workspace") { api.workspace_get(t.at("link").s("workspace")) } else { None };
         if ws.is_some() && t.b("attemptOf") { pane = crate::attempts::place::reopen_place(&api, &t)?; } // an attempt: a tab of its own again
@@ -212,7 +213,6 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task, relaunch: bool) -> Res<()
         let p = pane.clone().unwrap();
         t = g.set(|t| { let owns = !t.b("attemptOf"); link_pane(t, &p, "", owns); })?;
     }
-    if remade { let Some(ready) = remake::set_up(id, g, t)? else { return Ok(()) }; t = ready; }
     t = agent_now(g, t)?;
     // A start that was asked for and never got as far as its agent (its setup failed): this is that start.
     if t.b("researchOpen") { let mut refusal = None; t = g.set(|t| { if let Err(e) = r::starts_as(t) { refusal = Some(e); } })?; if let Some(e) = refusal { return Err(e); } }
