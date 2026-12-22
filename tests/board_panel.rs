@@ -49,7 +49,7 @@ fn the_panel_beside_the_list_cuts_a_long_description_short_and_the_whole_panel_s
     // Every setting shows in both; where the task is (its project, its worktree, its branch) is on the whole task only.
     for fact in SETTINGS { assert!(whole.contains(&format!("\n {fact} ")), "{fact}"); assert!(text.contains(&format!("│  {fact} ")), "{fact}"); }
     for fact in ["Project", "Worktree", "Branch"] { assert!(whole.contains(&format!("\n {fact} ")), "{fact}"); assert!(!text.contains(&format!("│  {fact} ")), "{fact}"); }
-    assert!(has(&whole, r"\n Review when {2}in a repo · with evidence\n Send back {4}major or worse · 3 rounds max\n Check {8}no command · 15m at most\n Merge {8}after your yes · squash · opens a pull request(\n {14}| · )waits for GitHub's checks\n Workspace {4}from main · removed when done\n Also {9}one attempt · not research only · no limits · no fallback\n"), "{whole}");
+    assert!(has(&whole, r"\n Review when {2}in a repo · with evidence\n Send back {4}major or worse · 3 rounds max\n Check {8}no command · 15m at most\n Merge {8}after your yes · squash · opens a pull request(\n {14}| · )waits for GitHub's checks\n Workspace {4}from main · removed when done\n Also {9}one attempt · not research only · no limits set · no fallback\n"), "{whole}");
     assert!(!has(&whole, r"\((this task|you|this repo)\)|\*"), "no value names a place, and none is marked: none is this task's own");
     // A short window gives the settings its lines before the description: cut further, then the one line that says
     // where to read it, then gone, and only then a setting. With no room for all, a line counts the rest.

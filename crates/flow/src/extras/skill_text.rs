@@ -76,7 +76,9 @@ Every command accepts `--json`. Below, `herdr-projects` stands for that path.
 - Limits, both `none` unless set: `limit.time` (the longest one run of an agent may take: `2h`, `45m`) and
   `limit.tokens` (the most tokens a task may use in all: `2m`, `500k`). At one, the agent is stopped, its work is kept,
   nothing is merged and the task waits: `retry <id>` (or `tell`) continues, a higher limit carries on by itself,
-  `finish <id>` takes the work as it is. Only the human raises or removes a limit.
+  `finish <id>` takes the work as it is. `limit.memory` (a size such as `16g`, `auto`: half of the machine's memory, or
+  `none`) is the most one process a task started may hold: over it that process is ended, not the agent, and the agent
+  is told; the same command three times in one run stops the task. Only the human raises or removes a limit.
 - `herdr-projects automations`: tasks made on a schedule or when something happens on the board. Each firing adds an
   ordinary task (its title the automation's name, its description the automation's prompt) and puts an agent on it at once.
   `automations add "<name>" --prompt "<what each task is to do>" --schedule "<every 2h | daily 09:00 | mon 09:00 | cron "0 9 * * 1">"`

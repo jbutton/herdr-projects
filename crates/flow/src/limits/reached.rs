@@ -8,6 +8,7 @@ use super::spent::count;
 use crate::clock::now;
 use crate::json::*;
 use crate::store::settings::lookup::setting_text;
+use crate::store::settings::memory_size::bytes;
 use crate::store::settings::values::{ms, tokens_of, NONE};
 use crate::store::tasks::{get, update_wait, Change, Task};
 
@@ -28,7 +29,7 @@ pub fn stop_at(id: &str, what: &str, limit: &str, used: f64, how: StopHow) -> Op
         if how.ready { ls.put("ready", true); }
         if !how.done.is_empty() { ls.put("done", how.done.clone()); }
         for (k, v) in &how.extra { ls.put(k, v.clone()); }
-        t.put("msg", if what == "usage" { crate::usage::words::stop_line(&ls, now()) } else if what == "window" { crate::run_window::words::stop_line(ls.i("opens"), now()) } else { stop_line(&what, &limit) });
+        t.put("msg", if what == "usage" { crate::usage::words::stop_line(&ls, now()) } else if what == "window" { crate::run_window::words::stop_line(ls.i("opens"), now()) } else if what == "memory" { super::memory::words::stop_line(&ls) } else { stop_line(&what, &limit) });
         t.put("limitStop", ls);
         t.put("runCarry", Value::Null);
         Ok(Change::Write)
@@ -59,5 +60,6 @@ pub fn lifted(t: &Task) -> bool {
     if ls.s("what") == "window" { return crate::run_window::pause::lifted(t) && crate::actions::start::slot_free(); }
     let limit = setting_text(&format!("limit.{}", ls.s("what")), Some(t));
     if limit == NONE { return true; }
+    if ls.s("what") == "memory" { return bytes(&limit) > bytes(ls.s("limit")); }
     if ls.s("what") == "time" { ms(&limit) as f64 > ls.f("used") } else { tokens_of(&limit) as f64 > used_of(t) }
 }

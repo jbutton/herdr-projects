@@ -176,6 +176,7 @@ pub fn refresh_said(rows: &[Obj], now_ms: i64) {
 pub fn keeper_work() -> i32 {
     let mut fails: HashMap<String, u32> = HashMap::new(); // socket -> failed calls in a row
     let first = current_socket();
+    crate::limits::memory::watch(); // a task's program over `limit.memory` is ended (limits/memory.rs)
     loop {
         let mut sockets = vec![first.clone()];
         for t in shared(ListOpts::default()) { let s = t.at("link").t("socket"); if !s.is_empty() && !sockets.iter().any(|x| same_socket(x, &s)) { sockets.push(s); } }

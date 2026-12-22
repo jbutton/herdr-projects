@@ -66,6 +66,7 @@ pub fn status(k: &mut Kit, c: &Ctx, r: &Obj) -> (usize, Top, usize, String) {
         let ink2 = if counted && near(x, crate::store::settings::values::tokens_of(x.s("limit")) as f64) { Ink::Peach } else { Ink::Soft };
         rows.push(("tokens", k.fact("Tokens", vec![Inked::of(tokens_line(x, counted), ink2)])));
     }
+    if lim.at("memory").is_object() { rows.push(("memory", k.fact("Memory", Kit::wrap_at(lim.at("memory").s("line"), k.room).into_iter().map(|l| l.recolor(Ink::Peach)).collect()))); }
     let who = if under { String::new() } else if r.b("app") { if !c.agent && r.s("app") == crate::store::files::me() { "you".into() } else { r.t("app") } } else { String::new() };
     if !who.is_empty() { rows.push(("who", k.fact("On it", vec![Kit::quiet(clean(&who))]))); }
     // Every hand-over the task had, in plain words: beside the list the latest, full screen all of them.

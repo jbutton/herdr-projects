@@ -44,6 +44,7 @@ impl Fake for FakeHerdr {
     /// the MCP server `uv tool run` runs
     fn command(&self, pid: i64) -> Option<String> {
         let tool = self.st.borrow().arr("panes").iter().any(|p| p.b("tool"));
+        if let Some(c) = self.st.borrow().at("lines").so(&pid.to_string()) { return Some(c.into()); } // a test says what it runs
         match pid { 2 if tool => Some("node /srv/app/dev-server.js --port 3000".into()), 2 => Some("node /opt/mcp/server.js --stdio".into()), 6 => Some("/usr/bin/python3 /home/me/.cache/uv/archive-v0/x/bin/analytics-mcp".into()), 3 => Some("sleep 600".into()), 4 => Some("gopls telemetry".into()), 5 => Some("gopls".into()), _ => None }
     }
     /// Ending a fake agent's process: its pane is at its shell again. Every process ended is noted (`killed`).
@@ -54,6 +55,11 @@ impl Fake for FakeHerdr {
     }
     /// 2, 3 and 6 run until they are ended
     fn alive(&self, pid: i64) -> Option<bool> { [2, 3, 6].contains(&pid).then(|| !self.st.borrow().arr("killed").contains(&json!(pid))) }
+    /// The pids it answers for: those above, its agents' and its shells', which no real process has
+    fn stands_for(&self, pid: i64) -> bool { (1..=6).contains(&pid) || pid >= 4194400 }
+    /// When one of them began (`born`: a test gives its id to another process), and what they hold (`held`: pid to bytes)
+    fn born(&self, pid: i64) -> String { self.st.borrow().at("born").t(&pid.to_string()) }
+    fn held(&self) -> Vec<(i64, u64)> { self.st.borrow().at("held").as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?))).collect()).unwrap_or_default() }
     /// The herdr program cannot be found from here (`noProgram`): run where it is not on PATH nor anywhere usual.
     fn found(&self) -> bool { !self.st.borrow().b("noProgram") }
 }

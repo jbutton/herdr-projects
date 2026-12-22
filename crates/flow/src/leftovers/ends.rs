@@ -70,18 +70,22 @@ impl Sorted {
     pub fn terminal(&self) -> Vec<i32> { self.tree.iter().flat_map(|tr| tr.own.iter().chain(&tr.launched)).map(|p| *p as i32).collect() }
     /// What was started for it (its temporary folder is their `TMPDIR`) but runs out of its panes and of `not` now, in
     /// words: not the board's to end. Nothing when herdr does not say what runs in its panes.
-    pub fn elsewhere(&self, t: &Obj, not: &[i32]) -> Vec<String> {
+    pub fn elsewhere(&self, t: &Obj, not: &[i32]) -> Vec<String> { self.elsewhere_pids(t, not).into_iter().map(found_where).collect() }
+    /// The same, as processes.
+    pub fn elsewhere_pids(&self, t: &Obj, not: &[i32]) -> Vec<i32> {
         if self.unsaid.is_some() { return vec![]; }
         let terminal = self.terminal();
-        started_in(&crate::temp::of(t)).into_iter().filter(|p| !terminal.contains(p) && !not.contains(p) && !runs_under(*p, &self.under)).map(found_where).collect()
+        started_in(&crate::temp::of(t)).into_iter().filter(|p| !terminal.contains(p) && !not.contains(p) && !runs_under(*p, &self.under)).collect()
     }
 }
 
 /// Sort what runs from `dirs`. `agent`: the program herdr sees in the task's pane, at the front of its terminal.
-pub fn sort(t: &Obj, api: &Herdr, agent: &str, dirs: &[PathBuf]) -> Sorted {
+pub fn sort(t: &Obj, api: &Herdr, agent: &str, dirs: &[PathBuf]) -> Sorted { sort_by(t, api, dirs, &|p| tree(api, p, agent)) }
+/// The same, with the tree of its agent's pane as `tree` reads it.
+pub fn sort_by(t: &Obj, api: &Herdr, dirs: &[PathBuf], tree: &dyn Fn(&str) -> Option<Tree>) -> Sorted {
     let link = t.at("link");
     let none = || Tree { shell: None, own: vec![], launched: vec![] };
-    let tr = match link.so("pane") { None => Some(none()), Some(p) => tree(api, p, agent).or_else(|| gone(api, p).then(none)) };
+    let tr = match link.so("pane") { None => Some(none()), Some(p) => tree(p).or_else(|| gone(api, p).then(none)) };
     // what runs in the task's other panes (yours, its reviewer's) is theirs: under their shells. A space that is closed has none.
     let listed = match api.panes(link.so("workspace")) { Ok(ps) => Some(ps.iter().map(|p| p.t("pane_id")).collect::<Vec<_>>()), Err(e) if e.code == "workspace_not_found" => Some(vec![]), Err(_) => None };
     let others: Option<Vec<String>> = listed.map(|v| v.into_iter().chain([link.at("reviewer").t("pane")]).filter(|p| !p.is_empty() && p != link.s("pane")).collect());

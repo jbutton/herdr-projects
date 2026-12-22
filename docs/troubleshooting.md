@@ -110,6 +110,9 @@ Find what its row says:
 | `Plan ready` · `The plan's review could not run (…): yours to judge` | the reviewer of a plan (`plan.approve reviewer`) could not start or gave no verdict | read the plan; `Ctrl+L` builds it, a reply sends it back, `herdr-projects retry <id>` has the reviewer look again ([a plan first](plan.md#the-reviewers-look)) |
 | `Needs a login` | the agent's program is logged out | log in (go into the agent with `Enter`), then reply or `Ctrl+R` |
 | `stopped at its 2h limit` | it reached `limit.time` or `limit.tokens` | `Ctrl+R` to continue, a higher limit, or `Ctrl+L` to take it as it is ([limits](limits.md)) |
+| `stopped at its 16 GB memory limit: … passed it 3 times` | the same command took more than `limit.memory` three times in one run and was ended each time | find what makes it grow, then `Ctrl+R`; or a higher limit, if it needs that much ([limits](limits.md#memory)) |
+| `Ended … at 31 GB` | a program the task started took more than `limit.memory`; its agent was told | nothing: the task goes on ([limits](limits.md#memory)) |
+| `claude itself holds 20 GB, over 16 GB` | the agent's own program is over `limit.memory`; the board never ends that one | stop the task and continue it (`Ctrl+X`, then `Ctrl+R`) if the machine needs the memory ([limits](limits.md#memory)) |
 | `resolving a conflict with main` | main changed under it; its agent is fixing that | wait |
 | `behind main` | main could not be brought in; the work itself is fine | the board tries again every minute; the reason is in the panel ([below](#behind-main-main-could-not-be-fetched)) |
 | `Waiting for GitHub checks · 2 of 3 passed` | the pull request's checks still run | wait: it merges by itself once they pass |

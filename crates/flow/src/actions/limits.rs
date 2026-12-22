@@ -69,7 +69,7 @@ pub fn carry_on(id: &str, raised: bool) -> Res<Said> {
         spawn_runner("pipeline", &cid, &[]);
         return Ok(say(t, format!("{cid}: carrying on, it is reviewed again")));
     }
-    let words = flow::send::with_tail(&cur, &if ls.s("what") == "usage" { crate::usage::words::carry_words(&ls, raised, &cur) } else { format!("You were stopped because this task reached its limit ({}), not because of anything you did.{} {}: continue the task where you left off.", what(&ls), crate::stop_hold::yours::ended_words(&cur), if raised { "The limit was raised" } else { "The human said to carry on" }) });
+    let words = flow::send::with_tail(&cur, &if ls.s("what") == "usage" { crate::usage::words::carry_words(&ls, raised, &cur) } else if ls.s("what") == "memory" { crate::limits::memory::words::carry_words(&ls, raised, &cur) } else { format!("You were stopped because this task reached its limit ({}), not because of anything you did.{} {}: continue the task where you left off.", what(&ls), crate::stop_hold::yours::ended_words(&cur), if raised { "The limit was raised" } else { "The human said to carry on" }) });
     let out = own(&|| tell(&cid, &words, false))?;
     // The time the run had taken rides on when it is the limit that moved, not you.
     if raised && ls.s("what") == "time" {

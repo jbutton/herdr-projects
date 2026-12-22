@@ -242,6 +242,7 @@ fn check_ty(e: &Entry, v: &Value) -> Res<Value> {
         Ty::Key => crate::store::keys::check(name, v),
         Ty::Keys => super::key_map::check(e, v),
         Ty::Pilot => super::pilot_values::check(e, v),
+        Ty::Memory => super::memory_size::check(name, v),
         Ty::Window => super::run_window::check(name, v),
         Ty::Notify => {
             let Value::String(s) = v else { return refuse(format!("{name} must be none, bell, or a command.")) };

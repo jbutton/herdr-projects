@@ -12,6 +12,7 @@ use crate::clock::now;
 use crate::err::Res;
 use crate::flow;
 use crate::json::*;
+use crate::limits::memory::tell::with_ended;
 use crate::runner::{claim, is_aborted, release, sh, Guard};
 use crate::store::failures::{bound_detail, failure_patch, is_auth_failure};
 use crate::store::fetch;
@@ -101,7 +102,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
         let alive = || g.check().is_ok();
         let s = sh(&setup, &folder, &env, 15.0, Some(&alive), None);
         if s.aborted { return Ok(()); }
-        if !s.ok { fail(g, failure("setup", "Setup still fails", &format!("Command: {setup}\nFolder: {}\n\n{}", folder.display(), s.out), "Fix the setup problem and finish again. Setup must pass before the check."), FailHow::default())?; return Ok(()); }
+        if !s.ok { fail(g, failure("setup", "Setup still fails", &format!("Command: {setup}\nFolder: {}\n\n{}", folder.display(), with_ended(id, &s.out)), "Fix the setup problem and finish again. Setup must pass before the check."), FailHow::default())?; return Ok(()); }
         g.set(|t| t.put("setupPending", false))?;
     }
     // The chosen attempt of several: its check passed on this very commit, as that attempt. Not run twice.
@@ -112,9 +113,10 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     if !check.is_empty() && !research && !proven {
         let mut env = env.clone();
         if run.short() { env.push((CHECKED_ENV.into(), run.since.clone())); }
-        let (r, _) = run_check(g, id, &run.cmd, run.short(), &folder, &env, &root, ms(ch.s("check.timeout")) as f64 / 60000.0)?;
+        let (mut r, _) = run_check(g, id, &run.cmd, run.short(), &folder, &env, &root, ms(ch.s("check.timeout")) as f64 / 60000.0)?;
         if r.aborted { return Ok(()); }
         if !r.ok {
+            r.out = with_ended(id, &r.out); // a program of it ended for its memory (limits/memory/tell.rs)
             let merged = if kept.is_some() { " The branch was only re-merged with main since its review passed, so the tests ran instead of a new review." } else { "" };
             let fails = get(id).map(|c| c.i("checkFails")).unwrap_or(0) + 1;
             let rounds = ch.i("review.rounds");

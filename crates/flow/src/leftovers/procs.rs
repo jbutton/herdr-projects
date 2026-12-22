@@ -1,20 +1,22 @@
 //! Processes that run from a folder (a dev server a task's agent or reviewer started in its temporary folder), and
 //! stopping them before the folder goes, as stopping a task ends its panes: this user's own processes only, never this
-//! one or one it runs under. A process runs from a folder when its working folder or its program is in it (Linux:
-//! /proc; elsewhere `lsof`). What was started for a task, and which runs are the board's own, are told by /proc on
-//! Linux and by the system's own process information on macOS (procs/mac.rs).
+//! one or one it runs under. A process runs from a folder when its working folder or its program is in it. All of it is
+//! told by /proc on Linux and by the system's own process information on macOS (procs/mac.rs), with no program started
+//! for it. Who runs under whom, and which process an id means: procs/family.rs.
+pub mod family;
 #[cfg(target_os = "macos")]
 mod mac;
+use family::{seen, still, Proc};
 #[cfg(target_os = "macos")]
-use mac::{environ, mine};
+use mac::{environ, parent_of, program_of};
+#[cfg(target_os = "macos")]
+pub use mac::mine;
 use std::path::{Path, PathBuf};
 
 fn inside(p: &Path, dir: &Path) -> bool { p.starts_with(dir) }
 /// The process a process runs under.
-fn parent_of(pid: i32) -> Option<i32> {
-    #[cfg(target_os = "linux")] { std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rfind(')').and_then(|i| s[i + 2..].split(' ').nth(1).and_then(|x| x.parse::<i32>().ok()))) }
-    #[cfg(not(target_os = "linux"))] { std::process::Command::new("ps").args(["-o", "ppid=", "-p", &pid.to_string()]).output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()) }
-}
+#[cfg(not(target_os = "macos"))]
+fn parent_of(pid: i32) -> Option<i32> { std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rfind(')').and_then(|i| s[i + 2..].split(' ').nth(1).and_then(|x| x.parse::<i32>().ok()))) }
 /// A process and the ones it runs under, up to the first.
 fn line_of(pid: i32) -> Vec<i32> {
     let mut v = vec![pid];
@@ -32,30 +34,16 @@ pub fn folder_of(pid: i32) -> Option<PathBuf> {
 pub fn own_line() -> Vec<i32> { line_of(std::process::id() as i32) }
 /// A process that is gone, or a zombie that only waits for its parent to read it.
 fn ended(pid: i32) -> bool { !crate::herdr::procs::running(pid as i64) }
-#[cfg(target_os = "linux")]
+/// This user's processes whose working folder or program is in the folder.
 fn running_from(dir: &Path) -> Vec<i32> {
-    use std::os::unix::fs::MetadataExt;
-    let me = crate::agents::scratch::uid();
-    let mut out = vec![];
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        if e.metadata().map(|m| m.uid() != me).unwrap_or(true) { continue; }
-        let link = |w: &str| std::fs::read_link(e.path().join(w)).ok().map(|p| PathBuf::from(p.display().to_string().trim_end_matches(" (deleted)")));
-        if link("cwd").map(|p| inside(&p, dir)).unwrap_or(false) || link("exe").map(|p| inside(&p, dir)).unwrap_or(false) { out.push(pid); }
-    }
-    out
+    // Linux says so of a folder or a program that was removed since.
+    let there = |p: PathBuf| if cfg!(target_os = "linux") { PathBuf::from(p.display().to_string().trim_end_matches(" (deleted)")) } else { p };
+    let from = |p: Option<PathBuf>| p.is_some_and(|p| inside(&there(p), dir));
+    mine().into_iter().filter(|p| from(folder_of(*p)) || from(program_of(*p))).collect()
 }
-#[cfg(not(target_os = "linux"))]
-fn running_from(dir: &Path) -> Vec<i32> {
-    let uid = crate::agents::scratch::uid().to_string();
-    let Ok(o) = std::process::Command::new("lsof").args(["-a", "-u", &uid, "-d", "cwd,txt", "-Fpn"]).stderr(std::process::Stdio::null()).output() else { return vec![] };
-    let (mut out, mut pid) = (vec![], 0);
-    for l in String::from_utf8_lossy(&o.stdout).lines() {
-        if let Some(p) = l.strip_prefix('p') { pid = p.parse().unwrap_or(0); }
-        else if let Some(n) = l.strip_prefix('n') { if pid > 0 && inside(Path::new(n), dir) && !out.contains(&pid) { out.push(pid); } }
-    }
-    out
-}
+/// The program a process runs, where the system tells.
+#[cfg(not(target_os = "macos"))]
+fn program_of(pid: i32) -> Option<PathBuf> { std::fs::read_link(format!("/proc/{pid}/exe")).ok() }
 /// What runs from the folder now, this process and the ones it runs under left out.
 pub fn in_folder(dir: &Path) -> Vec<i32> {
     let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -75,13 +63,21 @@ pub fn stop_in(dir: &Path) -> usize {
 }
 /// End processes: asked to end, then, a few seconds on, ended. Those that still run.
 pub fn end(pids: &[i32]) -> Vec<i32> {
+    let procs: Vec<Proc> = pids.iter().filter_map(|p| seen(*p)).collect();
+    let unseen = pids.iter().copied().filter(|p| !procs.iter().any(|q| q.pid == *p)); // another user's: not the board's to end
+    let still_there: Vec<i32> = unseen.filter(|p| !ended(*p)).collect();
+    [end_seen(&procs), still_there].concat()
+}
+/// The same for processes seen before: each is asked for again right before each signal, and an id that means another
+/// process by now is not touched.
+pub fn end_seen(procs: &[Proc]) -> Vec<i32> {
     for sig in [libc::SIGTERM, libc::SIGKILL] {
-        let left: Vec<i32> = pids.iter().copied().filter(|p| !ended(*p)).collect();
+        let left: Vec<&Proc> = procs.iter().filter(|p| still(p)).collect();
         if left.is_empty() { break; }
-        for p in &left { crate::herdr::procs::signal(*p as i64, sig); }
-        for _ in 0..30 { if left.iter().all(|p| ended(*p)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
+        for p in &left { if still(p) { crate::herdr::procs::signal(p.pid as i64, sig); } }
+        for _ in 0..30 { if !left.iter().any(|p| still(p)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
     }
-    pids.iter().copied().filter(|p| !ended(*p)).collect()
+    procs.iter().filter(|p| still(p)).map(|p| p.pid).collect()
 }
 /// This user's processes started for a task, wherever they run now: their temporary folder (`TMPDIR`, which only a
 /// task's agent and reviewers get, temp.rs) is in `tmp`. This program's own runs are left out. macOS shows no other
@@ -94,7 +90,7 @@ pub fn started_in(tmp: &Path) -> Vec<i32> {
 }
 /// This user's processes now.
 #[cfg(not(target_os = "macos"))]
-fn mine() -> Vec<i32> {
+pub fn mine() -> Vec<i32> {
     use std::os::unix::fs::MetadataExt;
     let me = crate::agents::scratch::uid();
     std::fs::read_dir("/proc").into_iter().flatten().flatten().filter(|e| e.metadata().map(|m| m.uid() == me).unwrap_or(false)).filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i32>().ok())).collect()

@@ -1,17 +1,21 @@
-# Limits: time and tokens
+# Limits: time, tokens and memory
 
 **Two settings put a cap on what a task may cost.** When a task reaches one, its agent is stopped, its work is kept, and
 it waits for you. Nothing is merged. Both are `none` until you set them, so a board that sets neither works as before.
+A third, `limit.memory`, keeps a program a task started from taking all of the machine's memory. It is on from the
+start, and ends that program, not the agent: [below](#memory).
 
 | Setting | Values | Means |
 |---|---|---|
 | `limit.time` | a time (`2h`, `45m`, `90s`) or `none` | the longest one run of an agent may take |
 | `limit.tokens` | a count (`2m`, `500k`, `1.5m`) or `none` | the most tokens a task may use, in all |
+| `limit.memory` | a size (`16g`, `512m`), `auto` (half of this machine's memory, the default) or `none` | the most memory one process of a task may hold |
 
 ```
 herdr-projects set limit.time 2h                      # for every task of yours
 herdr-projects set limit.tokens 2m --repo my-app      # for one repo
 herdr-projects set limit.time 45m --task my-app/12    # for one task, also while it is under way
+herdr-projects set limit.memory 16g                   # for one process, whichever task it is of
 herdr-projects delegate 12 --limit.time 2h --limit.tokens 5m
 herdr-projects add "Tidy the docs" --limit.time 1h     # with or without --delegate
 herdr-projects set limit.tokens 1m --automation "Nightly look"
@@ -25,10 +29,10 @@ They are settings like every other ([settings](settings.md)):
 - looked up nearest answer first: the task, your entry for the repo, you, built in;
 - listed by `show` and `show <id>` with where the value came from, and on the settings page of a task and of an
   automation;
-- a refused value changes nothing and names the nearest right one (`2 hours`: "Did you mean 2h?");
+- a refused value changes nothing and names the nearest right one (`2 hours`: "Did you mean 2h?", `16 GB`: "Did you mean 16g?");
 - **a repo's own `.herdr-projects.json` cannot hold them**, so code an agent writes can neither set a limit nor lift one.
 
-## What happens at a limit
+## What happens at a limit on time or tokens
 
 - The agent is stopped: its turn is interrupted, as the stop key does. A reviewer's tab is closed.
 - **Its work is kept as it is**: the worktree, the branch and the conversation stay. Nothing is committed, pushed or
@@ -51,6 +55,47 @@ Where the tokens run out decides what stops:
   ending as done. Carrying on is what ends it.
 - **A turn the provider cut off**, the agent's or the reviewer's, is not retried by itself on a task at its limit.
 
+## Memory
+
+A test or a script that never stops growing can take a whole machine's memory in minutes. `limit.memory` ends it before
+that. It holds for each process by itself, not for a task's processes added up.
+
+**What counts.** Every process that belongs to the task: what runs below its agent and its reviewer (their commands and
+their MCP servers), below the repo's setup and its check, and what one of those left running after its parent ended, as
+far as the board can prove it is the task's: it runs from the task's worktree or its temporary folder in none of the
+task's terminals, or was started with that temporary folder (as [when a task is stopped](stopping.md)), and the one that
+started it is gone. What you start in the worktree yourself, from an editor or another terminal, is not the task's.
+
+**What is measured** is what a process holds, the memory the system has compressed or swapped out included. The resident
+size, which many tools show, shrinks under pressure while the process goes on growing. On macOS it is the physical
+footprint (Activity Monitor's "Memory"), on Linux the resident size and the swap together.
+
+**When.** Every 5 seconds, by the keeper, or by an open board where no keeper runs. A look reads the numbers from the
+system and starts no program. A task counts from the moment its agent is put on it until it is done or archived, also
+while it waits for you (a question, an approval, a failure, a stop): what its agent left running goes on without it.
+With no such task nothing is measured.
+
+**A process over its limit is ended**, with everything it started:
+
+- It is asked to end, and forced to 3 seconds later. Right before each of the two the board checks that the process id
+  is still the same process.
+- The one that started it is told once, in its terminal: which command, how much it held, what the limit is, and to find
+  the loop before running it again. What a failed setup or check started is said in that step's output. An agent at rest
+  is not woken for it: it is told when the task works again.
+- **The task goes on.** Its row says `Ended pytest …/test_x.py at 31 GB` until the run is over, its panel has it as
+  `Memory`, `details <id>` lists every one under `limits`, and `board.notify` is told once (`memory limit`).
+
+**The same command ended three times in one run** (the whole command line is the same: pytest on three different files
+is three commands) stops the task as at the other limits: its work is kept, it waits for
+you as `stopped at its 16 GB memory limit: pytest …/test_x.py passed it 3 times`, and you carry on
+[the same three ways](#carrying-on). A task that waits for you already is not stopped for it: it keeps its question or
+its approval, and its row says the ended program after it.
+
+**Never ended**: the agent's own program and the reviewer's. When one of them is over the limit, the row says so
+(`claude itself holds 20 GB, over 16 GB`), `board.notify` is told once, and nothing else happens. Nor anything the board
+cannot prove is the task's: your own programs, a shell, another task's processes, or, while Herdr does not say what runs
+in the task's terminals, what was left running.
+
 ## Carrying on
 
 | You want | Do |
@@ -65,7 +110,8 @@ Where the tokens run out decides what stops:
   it stood (and merges by itself where `merge.by` says so).
 - **A higher limit** carries on by itself within a couple of seconds, with nobody asked. The count goes on: a run stopped
   at 2h and given 4h has two hours left; a task stopped at 2m tokens and given 3m has one million left. (This is the one
-  change of `limit.time` that the stopped run itself takes up.)
+  change of `limit.time` that the stopped run itself takes up.) A task stopped for its memory carries on at any limit
+  higher than the one it was stopped at.
 - **As it is** sends the stopped agent's work through the check and review like any finished turn. From there it is an
   ordinary task: `merge.by` decides how it lands.
 
@@ -83,7 +129,7 @@ Stopping the task yourself (`Ctrl+X`, `herdr-projects stop <id>`) takes the limi
   **`show <id>`** lists both settings with where each value came from.
 
 The web Board shows the same panel and rows, with "Send back" and "Yes" as buttons for continue and as it is. Its
-**Settings** button on a task opens that task's settings page: every work setting, the two limits among them, with its
+**Settings** button on a task opens that task's settings page: every work setting, the limits among them, with its
 plain label, its value, where that comes from, what it may be and what it means. A row is changed there
 ([the board in the web UI](web-ui.md)).
 
@@ -129,6 +175,7 @@ Choose the count with that in mind (`show <id>` and the task panel say what a ta
 - `limit.time` is read when a run starts, and holds for that run. Set or changed during a run, it counts from the next
   run (the next time the agent is set going, or the next review).
 - `limit.tokens` is read at the end of each turn, when the count is made.
+- `limit.memory` is read at every look, so a change counts at once.
 - (The run's limit is kept on the task by the first look at the run, or by the change itself, which keeps the old value
   for every run under way before it saves the new one: also in a run's first seconds.)
 
@@ -136,7 +183,7 @@ Choose the count with that in mind (`show <id>` and the task panel say what a ta
 
 - **[Several attempts](attempts.md)**: a task done several times at once is one task to its limits. Each attempt reads
   its task's limits. `limit.time` holds for each attempt's own runs; `limit.tokens` for all the attempts and the task
-  together, whichever of them a turn ends in.
+  together, whichever of them a turn ends in; `limit.memory` for each process of each attempt.
 - **[A plan first](plan.md)**: tokens are counted per conversation file and added up on the task, so a planner's
   conversation is one more file. A run is whatever agent is at work in the task's current stage.
 - **[The fallback agent](fallback.md)**: a stop at a limit is the board's ordinary stop with a mark on it (`limitStop`).
@@ -151,8 +198,10 @@ These settings come from the research of task herdr-projects/154.
 
 - `crates/flow/src/limits/`: `run.rs` (the light part: a run and what counts), `spent.rs` (counting), `reached.rs` (the
   stop), `tick.rs` (the pass that looks), `shown.rs` (what is shown);
+- `crates/flow/src/limits/memory.rs` and `limits/memory/`: the look at the processes, whose one is, what the task keeps
+  of it and what is said; `crates/core/src/memory.rs`: the measuring;
 - `crates/flow/src/actions/limits.rs`: continue, and as it is;
 - `crates/core/src/agents/read_tokens.rs`: one counter per program;
 - the token limit is checked at the end of a turn in `crates/flow/src/finish/turn_ended.rs` and
   `crates/flow/src/finish/pipeline.rs`, and before anything merges by itself in `crates/flow/src/finish/auto_merge.rs`;
-- tests: `tests/limits.rs`, `tests/limits_more.rs`, `tests/limits_tokens.rs`.
+- tests: `tests/limits.rs`, `tests/limits_more.rs`, `tests/limits_tokens.rs`, `tests/limits/`.
