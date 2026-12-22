@@ -11,6 +11,7 @@ use sw::housekeeping::poll_prs;
 use sw::json::*;
 use sw::store::settings::{change::set_value, lookup::Scope};
 use sw::store::tasks::{update, Change};
+mod disabled_workflow;
 mod newest_run;
 
 pub fn pr_world(more: Value) -> World {

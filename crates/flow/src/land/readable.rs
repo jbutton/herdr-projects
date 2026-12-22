@@ -124,7 +124,7 @@ impl Run {
     }
 }
 /// Every page of a list GitHub gives at most 100 to a page, each item a line of `jq`.
-fn every_page(root: &Path, path: &str, jq: &str) -> GhOut { gh(&["api", "--paginate", path, "--jq", jq], root, 60000) }
+pub(super) fn every_page(root: &Path, path: &str, jq: &str) -> GhOut { gh(&["api", "--paginate", path, "--jq", jq], root, 60000) }
 /// The commit's GitHub Actions runs (the Actions permission reads them), all of them.
 pub fn runs(root: &Path, head: &str) -> Result<Vec<Run>, GhOut> {
     let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/actions/runs?head_sha={head}&per_page=100"), ".workflow_runs[] | [.id, .path, .status, (.conclusion // \"\"), .html_url, .name, (.run_started_at // \"\")] | @tsv");

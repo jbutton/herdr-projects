@@ -265,3 +265,9 @@ each. This copy makes no version tags yet, so the list is one section.
   machine's memory unless you set a size (`16g`) or `none`. The agent is told which command it was and the task goes on;
   the same command three times in one run stops the task, its work kept. The agent's own program is never ended, only
   named on the row. ([#78](https://github.com/jbutton/herdr-projects/pull/78), [memory](docs/limits.md#memory))
+- A merge no longer waits for a workflow that is disabled on GitHub: it never runs, so the merge waited until
+  `check.timeout` and then failed. The other workflows are waited for as before, and so is every one where GitHub does
+  not say which are disabled. A disabled workflow no longer counts as GitHub's guard for the shorter check of a fix
+  round either: with no other one, the full check runs.
+  ([#79](https://github.com/jbutton/herdr-projects/pull/79),
+  [how work gets done](docs/how-work-gets-done.md))
