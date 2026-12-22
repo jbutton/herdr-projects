@@ -25,7 +25,8 @@ check runs instead **only when both of these hold**. Otherwise, or when the boar
 2. **GitHub's checks guard the merge**: `merge.checks` is `github`, the task has its pull request (`merge.pr`), and a
    workflow of the branch runs for that pull request (one disabled on GitHub does not). Then the full suite runs on GitHub on the last commit, and
    nothing merges before it passes ([how work gets done](how-work-gets-done.md)). Without that, every round runs the
-   full check, since it is the only full run before the merge.
+   full check, since it is the only full run before the merge. `merge.checks: required` does not count: the full suite
+   may be an optional check there.
 
 ## What the shorter check is told
 

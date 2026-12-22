@@ -3,9 +3,10 @@
 //! agent with each failing check's name and the end of its log, as a failed check of the board's own does, within
 //! `review.rounds`, then waits for you; passed, or none at all, it merges (none listed where checks are coming is
 //! waited for, and so is one that is gone from the list, or a workflow's run not through: judge). `approve --anyway` merges without them.
+//! With `merge.checks required` only the checks the branch requires are looked at (counted.rs).
 //! A token that may not read GitHub's list of them (a fine-grained one) has them read from GitHub Actions and commit
 //! statuses (readable.rs); what it cannot read is said on the task, never asked of you as a login.
-use super::{expected, readable};
+use super::{counted::{counted, Counted}, expected, readable};
 use super::merge::{fail, no_fix};
 use crate::clock::now;
 use crate::err::Res;
@@ -78,15 +79,17 @@ pub struct Judged { pub look: Look, pub flows: Vec<String>, pub unread: Vec<Stri
 /// check, or such a run. None listed and nothing of that: "none to wait for", unless an outside CI reports in this
 /// repo, or the pull request had checks before (`prChecksSeen`). Read without the Checks permission (readable.rs),
 /// another app's check is never listed: a required check not listed is waited for while anything readable is still out, then it is one that could not be read, not one to wait for.
-pub fn judge(t: &Obj, head: &str, read: &readable::Read, root: &Path, base: &str) -> Judged {
-    let (listed, blind) = (read.listed(), !read.unread.is_empty());
+/// Where only the required checks count (counted.rs), a workflow is waited for only while it may still bring one that
+/// was not found read blind, and its failure stops nothing.
+pub fn judge(t: &Obj, head: &str, read: &readable::Read, counts: &Counted, root: &Path, base: &str) -> Judged {
+    let (listed, blind, limited) = (&counts.checks[..], !read.unread.is_empty(), !counts.only.is_empty());
     let look = sort(listed);
     if let Look::Failed(_) = look { return Judged { look, flows: vec![], unread: vec![] }; }
-    let mut flows = expected::flows_state(t, root, base, head);
-    if !flows.failed.is_empty() { return Judged { look: Look::Failed(flows.failed), flows: vec![], unread: vec![] }; }
+    let mut flows = if limited && (!blind || counts.not_listed().is_empty()) { expected::Flows::default() } else { expected::flows_state(t, root, base, head) };
+    if !limited && !flows.failed.is_empty() { return Judged { look: Look::Failed(flows.failed), flows: vec![], unread: vec![] }; }
     let names: Vec<String> = listed.iter().map(name).collect();
-    let mut wait = missing(t, head, read.via(), listed);
-    let required: Vec<String> = expected::required(root, base).into_iter().filter(|n| !names.contains(n) && !wait.contains(n)).collect();
+    let mut wait = if limited { vec![] } else { missing(t, head, read.via(), listed) };
+    let required: Vec<String> = if limited { counts.not_listed() } else { expected::required(root, base) }.into_iter().filter(|n| !names.contains(n) && !wait.contains(n)).collect();
     let mut unread = vec![];
     // Read blind, a required check waits beside the workflows (by name, not as one seen listed), so that what is
     // readable passing is enough to look again.
@@ -176,10 +179,11 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
     }
     let v = &read.view;
     let head = v.t("headRefOid");
-    let listed = read.listed();
-    if !listed.is_empty() && !t.b("prChecksSeen") { g.set(|t| t.put("prChecksSeen", true))?; }
+    let counts = counted(t, root, &read);
+    let listed = &counts.checks[..];
+    if !read.listed().is_empty() && !t.b("prChecksSeen") { g.set(|t| t.put("prChecksSeen", true))?; }
     let base = if v.b("baseRefName") { v.t("baseRefName") } else { crate::sync::main_branch(root, t) };
-    let Judged { look, flows, unread } = judge(t, &head, &read, root, &base);
+    let Judged { look, flows, unread } = judge(t, &head, &read, &counts, root, &base);
     match look {
         Look::Passed => {
             // What could not be read is said on the task (merge.rs adds it to "Merged"), never asked of you as a login.

@@ -271,3 +271,8 @@ each. This copy makes no version tags yet, so the list is one section.
   round either: with no other one, the full check runs.
   ([#79](https://github.com/jbutton/herdr-projects/pull/79),
   [how work gets done](docs/how-work-gets-done.md))
+- `merge.checks` has a third value, `required`: a merge waits only for the checks that the target branch requires (its
+  protection or rulesets), and only those can stop it, so a slow or failed optional check no longer holds it. Where
+  nothing is required, or GitHub does not say, it acts like `github`, which stays the default.
+  ([#80](https://github.com/jbutton/herdr-projects/pull/80),
+  [only the required checks](docs/how-work-gets-done.md#only-the-required-checks))
