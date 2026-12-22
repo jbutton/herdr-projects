@@ -8,7 +8,6 @@ use crate::clock::now;
 use crate::err::{Error, Res};
 use crate::json::*;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 /// How long one fetch may take, and how many times a passing failure is tried.
 const FETCH_MS: u64 = 60000;
@@ -29,9 +28,9 @@ pub fn with_repo_lock<T>(dir: &Path, f: impl FnOnce() -> Res<T>) -> Res<T> { wit
 pub fn with_repo_lock_for<T>(dir: &Path, ms: i64, f: impl FnOnce() -> Res<T>) -> Res<T> {
     with_lock_wait(&format!("fetch:{}", primary_root(dir).display()), ms, f)
 }
-/// `git <args>` that talks to origin: never asks for a password, and stops after `ms`.
+/// `git <args>` that talks to origin: never asks (git_remote.rs), and stops after `ms`.
 pub fn quiet_git(dir: &Path, args: &[&str], ms: u64) -> Result<String, String> {
-    let child = Command::new("git").args(args).current_dir(dir).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let child = super::git_remote::remote_git(dir, args, &[]).spawn();
     match child.map_err(|e| e.to_string()).and_then(|c| crate::herdr::cli::wait_with_timeout(c, ms).map_err(|e| if e.code == "timeout" { format!("origin did not answer within {} seconds", ms / 1000) } else { e.message })) {
         Ok(r) if r.status == 0 => Ok(r.stdout.trim().to_string()),
         Ok(r) => Err([r.stderr.trim(), r.stdout.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")),

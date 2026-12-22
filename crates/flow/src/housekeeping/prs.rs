@@ -197,7 +197,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             tell_sidebar(&t);
             crate::land::cleanup::cleanup_job(id, mode);
             let t = get(id).unwrap_or(t);
-            drop_remote_branch(&root, t.s("branch"), &if mode == "always" { if head.is_empty() { t.t("prHead") } else { head.clone() } } else { String::new() });
+            drop_remote_branch(&root, &t, &if mode == "always" { if head.is_empty() { t.t("prHead") } else { head.clone() } } else { String::new() });
         }
         Then::Unreviewed => { tell_sidebar(&t); if legacy { gh(&["pr", "merge", pr, "--disable-auto"], &root, 60000); } }
         Then::Closed => tell_sidebar(&t),

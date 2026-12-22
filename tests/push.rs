@@ -1,6 +1,8 @@
 //! The push of a task's branch to origin, one file each in tests/push/: what it may replace there and when it is not
-//! needed (lease.rs), how long it may run (timeout.rs), and the tools the repo's hooks run with (tools.rs). What they
-//! share is here: a program of the test's own put first on PATH.
+//! needed (lease.rs), how long it may run (timeout.rs), the tools the repo's hooks run with (tools.rs), and how
+//! every git that talks to a remote is run (fetch.rs). What they share is here: a program of the test's own put first
+//! on PATH.
+mod fetch;
 mod lease;
 mod timeout;
 mod tools;

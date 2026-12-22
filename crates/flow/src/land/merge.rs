@@ -201,7 +201,7 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         let seen = serde_json::from_str::<Value>(&gh(&["pr", "view", &pr, "--json", "state,mergeCommit"], &root, 60000).stdout).unwrap_or(Value::Null);
         let state = seen.t("state");
         if state != "MERGED" { g.set(|t| { t.put("failure", Value::Null); t.put("autoMerge", true); t.put("autoMergeLocal", false); let m = format!("Approved: GitHub merges it when its checks and merge queue are through ({})", t.s("pr")); t.put("msg", m); })?; return Ok(()); }
-        flow::git::drop_remote_branch(&root, t.s("branch"), &reviewed);
+        flow::git::drop_remote_branch(&root, &t, &reviewed);
         let head = if reviewed.is_empty() { t.t("prHead") } else { reviewed.clone() };
         return landed(id, g, &t, &format!("Merged: {}", t.s("pr")), &head, &seen.at("mergeCommit").t("oid"));
     }

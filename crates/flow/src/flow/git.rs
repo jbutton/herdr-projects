@@ -3,7 +3,8 @@ use crate::clock::now;
 use crate::err::Res;
 use crate::json::*;
 use crate::store::files::{data_dir, read_obj, read_text, write_json};
-use crate::store::repos::{folder_of, git_out, stopped};
+use crate::store::repos::{folder_of, git_out, git_slow, stopped, TIMED_OUT};
+use crate::store::settings::{lookup::setting_text, values::ms};
 use crate::store::tasks::{update_wait, Change, Task};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -43,20 +44,20 @@ pub fn pr_number(pr: &str) -> String { pr.split("/pull/").nth(1).map(|r| r.chars
 /// How GitHub words a check's result.
 pub const CHECK_BAD: [&str; 7] = ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"];
 pub const CHECK_GOOD: [&str; 3] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
-fn git_quiet(root: &Path, args: &[&str]) -> Res<String> {
-    let out = Command::new("git").args(args).current_dir(root).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).output()?;
-    if !out.status.success() { crate::fail!("{}", String::from_utf8_lossy(&out.stderr).trim()); }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-/// Delete a merged pull request's branch at the remote, only while it still is the commit that was merged.
-pub fn drop_remote_branch(root: &Path, branch: &str, head: &str) {
+/// Delete a merged task's branch at the remote, only while it still is the commit that was merged. It is a push, the
+/// repo's hook included, so it may run as long as one (`merge.pushTimeout`); stopped then, the task's log says so.
+pub fn drop_remote_branch(root: &Path, t: &Obj, head: &str) {
+    let branch = t.s("branch");
     if branch.is_empty() || head.is_empty() || !has_origin(root) { return; }
-    let _ = git_quiet(root, &["push", "origin", "--delete", branch, &format!("--force-with-lease={branch}:{head}")]);
+    let most = match ms(&setting_text("merge.pushTimeout", Some(t))) { 0 => u64::MAX, l => l as u64 };
+    if let Err(e) = git_slow(root, &["push", "origin", "--delete", branch, &format!("--force-with-lease={branch}:{head}")], most) {
+        if e.msg.contains(TIMED_OUT) { super::live_agent::log(t.s("id"), &format!("{branch} was not deleted at origin: {} (merge.pushTimeout)", e.msg)); }
+    }
 }
 /// Where a branch stands at the remote, asked of the remote itself. Empty when it cannot be asked or is not there.
 pub fn remote_head(root: &Path, branch: &str) -> String {
     if branch.is_empty() { return String::new(); }
-    git_quiet(root, &["ls-remote", "origin", &format!("refs/heads/{branch}")]).ok().and_then(|o| o.split_whitespace().next().map(String::from)).unwrap_or_default()
+    git_slow(root, &["ls-remote", "origin", &format!("refs/heads/{branch}")], 60000).ok().and_then(|o| o.split_whitespace().next().map(String::from)).unwrap_or_default()
 }
 /// A merge waiting for GitHub's checks is remembered on the task: the board merges it itself when they have passed, at
 /// the reviewed commit only. Only a task from an older version still has GitHub's auto-merge to switch off.

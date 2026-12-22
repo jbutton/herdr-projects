@@ -9,6 +9,7 @@ pub mod check_runs;
 pub mod failures;
 pub mod fetch;
 pub mod files;
+pub mod git_remote;
 pub mod github;
 pub mod handovers;
 pub mod inbox;
