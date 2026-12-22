@@ -162,10 +162,11 @@ and `autopilot show` lists it under `Review ended, added in the human's turn`.
 
 **No wake while** it is off; it says `needs you`; it is outside `autopilot.hours`; it is within `autopilot.gap` of the end
 of its last turn, a wake's or one of yours, sent through the board or typed straight into its tab;
-`autopilot.wakesPerDay` are used today; it is mid-turn, or a message of yours waits for it; or it has no room, none of its tasks needs looking after (one that stalls does: its slots full
-of hung work still wake it), no task it added in a turn of yours has a question and no review's end waits to be
-told. The reasons are kept and go out as one wake when that ends. A reason that is only the timer is dropped if the
-look then finds nothing new.
+`autopilot.wakesPerDay` are used today; it is mid-turn, or a message of yours waits for it; or it has no room, none of
+its tasks needs looking after (one that stalls does: its slots full of hung work still wake it), no task it added in a
+turn of yours has a question and no review's end waits to be told. The reasons are kept and go out as one wake when that
+ends. A reason that is only the timer is dropped if the look then finds nothing new. A turn typed into its tab only
+holds wakes back for the gap: the timer goes on, and the look still finds what changed before that turn.
 
 **You come first.** At most one wake waits in its queue. When a message of yours is queued, a wake not yet typed in is
 taken out again, and its reasons wait. Only the wake of turning on skips the gap after your turn.

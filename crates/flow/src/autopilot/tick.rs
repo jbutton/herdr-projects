@@ -38,6 +38,8 @@ fn seen(co: &Co, c: &Obj) -> Option<(bool, Value, bool)> {
     let a = Herdr::new(Some(co.socket.clone())).agent_get(c.s("pane")).ok().flatten()?;
     Some((["idle", "done"].contains(&a.s("agent_status")), a.at("completion_seq").clone(), a.s("agent_status") == "working"))
 }
+/// What `autopilot.gap` counts from: the end of its last turn, however it was started, or turning on.
+pub fn gap_from(ap: &Obj) -> i64 { ap.i("endAt").max(ap.i("since")).max(ap.i("gapFrom")) }
 fn mine(m: &Value) -> bool { !m.b("autopilot") }
 pub fn tick(co: &Co, board: &[Obj], now: i64) {
     super::half_typed::check(co); // a wake glued to words you typed is no wake
@@ -52,8 +54,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
     let _ = change(co, |ap, c| {
         if !ap.b("on") { return false; }
         roll(ap, now);
-        let closed = |ap: &mut Obj, wake: bool| { ap.put("endAt", now); let s = snapshot(co, ap, board, now); noted(ap, &s, wake); ap.put("snap", s); };
-        let ended_at = |ap: &mut Obj, c: &Obj, wake: bool| { ap.put("seenId", c.t("typedId")); closed(ap, wake); };
+        let ended_at = |ap: &mut Obj, c: &Obj, wake: bool| { ap.put("endAt", now); ap.put("seenId", c.t("typedId")); let s = snapshot(co, ap, board, now); noted(ap, &s, wake); ap.put("snap", s); };
         let judge = |ap: &mut Obj, answered: bool| {
             let mut w = ap.arr("wakes").to_vec();
             if let Some(last) = w.last_mut() { last["answered"] = json!(answered); }
@@ -75,7 +76,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
                 let typed = ap.at("wake").b("typedAt");
                 ended_at(ap, c, typed);
                 if typed { judge(ap, true); ap.put("wake", Value::Null); }
-            } else if another { closed(ap, false); } // typed straight into its terminal: the gap counts from its end too
+            } else if another { ap.put("gapFrom", now); } // typed in its terminal: for the gap only, not the timer or its look
             // Such a turn runs, or just ended, while a wake waits in the queue: it would go in amid your conversation.
             if (*working || another) && !pumping(c) { pull_back(c, ap, true); }
         }
@@ -113,7 +114,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
         let on_wake = pending.iter().any(|r| r.s("why") == "on") && now - ap.i("failedAt") >= gap;
         let busy = look.as_ref().map(|(rest, ..)| !rest).unwrap_or(false) || c.arr("queue").iter().any(mine) || ap.at("wake").b("typedAt");
         if ap.b("needsYou") || ask_first || !awake(&hours, now) || ap.i("woke") >= per_day || busy { return true; }
-        if !on_wake && now < ended + gap { return true; }
+        if !on_wake && now < gap_from(ap) + gap { return true; }
         // A question of a task it added in a turn of yours, and a review's end, go out also with no room (asks.rs,
         // reviewed.rs).
         if !room(co, ap, board, now) && needing(ap, board, approve).is_empty() && !super::asks::held(co, ap, board, &pending) && !super::reviewed::held(board, &pending) { return true; }

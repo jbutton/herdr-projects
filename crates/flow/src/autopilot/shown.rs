@@ -39,7 +39,7 @@ pub fn triggers(co: &Co) -> String {
 pub fn next_words(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> String {
     if !awake(&words(co, "autopilot.hours"), now) { return "waits for its hours".into(); }
     let ended = ap.i("endAt").max(ap.i("since"));
-    let gap = ended + ms(&words(co, "autopilot.gap"));
+    let gap = super::tick::gap_from(ap) + ms(&words(co, "autopilot.gap"));
     if !ap.arr("pending").is_empty() { return if gap > now { format!("next in {}", age(gap - now)) } else { String::new() }; }
     let every = ms(&words(co, "autopilot.every"));
     if every == 0 { return String::new(); }
