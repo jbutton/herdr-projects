@@ -87,7 +87,10 @@ when the row has no numbers.
   work is reviewed. The rest of their words are the same, and each has its own dot.
 - **The Coordinator** is named `Coordinator` and shows what the line above the board's box says: `Coordinator · idle`,
   `Coordinator · working`, `Coordinator · asks you`, with what waits to go in (`· 1 message waits to be sent`) and its
-  latest message under it. Herdr's own words for it would be `sw-coordinator` and `done`.
+  latest message under it. When its last message asks you something, it says `Coordinator · asks you` with the first line
+  of the question under it, until you answer. On [autopilot](autopilot.md#when-todays-wakes-are-used), at rest with
+  today's wakes used, it says `Coordinator · no wakes left today`, and under it when the next can come and what waits. A
+  question goes first. Every coordinator's pane does the same. Herdr's own words for it would be `sw-coordinator` and `done`.
 - **The spaces part** follows the same rule: a task's space is named with the task's number and title
   (`HSW-152 Show automations…`), with the row's percent and time to go under it. A task waiting for you to pick one of
   its attempts has none: its attempts' entries say `pick one`.

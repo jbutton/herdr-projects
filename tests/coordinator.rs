@@ -14,6 +14,8 @@ mod undelivered;
 mod follow;
 /// A conversation Claude Code kept running in its background: stopped there and resumed in the board's pane.
 mod background;
+/// The question its last message asks, on its pane in herdr's sidebar.
+mod asks_you;
 
 pub fn coord_world() -> World {
     let w = world_with(Opts { repo: true, settings: json!({ "coordinator.agent": "claude", "review.when": "never" }), ..Default::default() });
