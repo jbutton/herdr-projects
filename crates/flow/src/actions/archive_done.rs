@@ -29,7 +29,8 @@ pub fn repo_named(want: &str) -> Res<String> {
 pub fn left_why(r: &Obj) -> &'static str {
     match group_of(r) { "done" if r.b("pinned") => "pinned", "done" => "", "working" => "working", "to do" => "to do", _ => "waiting" }
 }
-/// Archive every done task of `repo` (of every repo: None), each as one archive does (its space closes, its worktree stays).
+/// Archive every done task of `repo` (of every repo: None), each as one archive does (its space closes, its worktree
+/// stays unless `archive.cleanup` is on).
 pub fn archive_done(repo: Option<&str>) -> Res<Swept> {
     let repo = repo.map(repo_named).transpose()?;
     let rows: Vec<Obj> = crate::flow::live::board(false).into_iter().filter(|t| !t.b("archivedAt") && repo.as_deref().map(|r| t.s("id").split('/').next() == Some(r)).unwrap_or(true)).collect();

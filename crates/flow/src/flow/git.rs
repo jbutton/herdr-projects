@@ -91,7 +91,11 @@ pub fn change_of(t: &Task) -> Option<Value> {
     None
 }
 /// Work that ended and was cleaned up: the next round starts fresh, never in your checkout.
-pub fn cleaned_up(t: &Task) -> bool { t.b("cleaned") || (t.s("stage") == "done" && t.b("worktree") && !Path::new(t.s("worktree")).exists()) }
+/// One whose worktree archiving removed goes on from its branch, while that is there.
+pub fn cleaned_up(t: &Task) -> bool {
+    if t.b(crate::delegate::remake::REMOVED) { return crate::delegate::remake::nothing_left(t); }
+    t.b("cleaned") || (t.s("stage") == "done" && t.b("worktree") && !Path::new(t.s("worktree")).exists())
+}
 fn is_sha(s: &str) -> bool { (s.len() == 40 || s.len() == 64) && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) }
 /// The commit a folder is on, from git's own files where they can answer (no program started).
 fn head_file(dir: &Path) -> String {

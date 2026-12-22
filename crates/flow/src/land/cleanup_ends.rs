@@ -2,7 +2,8 @@
 //! launched in its terminal, and what runs from its worktree and temporary folder in none of its panes (a dev server
 //! handed to init). Never what runs in its other panes (yours, its reviewer's): that is named for you to end, with what
 //! would not end and what was started for it and runs elsewhere. Archive ends nothing but the agent's own helpers, once
-//! the agent is gone (leftovers/helpers.rs), as a clean-up does: it names what still runs from the worktree it keeps.
+//! the agent is gone (leftovers/helpers.rs), as a clean-up does: it names what still runs from the worktree, which that
+//! keeps, also under `archive.cleanup` (cleanup_archived.rs).
 use crate::herdr::Herdr;
 use crate::json::*;
 use crate::leftovers::helpers::Helpers;

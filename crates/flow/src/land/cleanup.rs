@@ -25,13 +25,14 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 /// What a clean-up kept, what it ended right before the worktree went and what still runs (`ends`), and, when it was
-/// put off, what it saw for the next try.
+/// put off, what it saw for the next try. `freed`: what an archived task's worktree took, and whether it was more.
 #[derive(Default, Debug)]
-pub struct Cleanup { pub kept: Vec<String>, pub ends: Ended, pub in_use: Vec<String>, pub retry: bool, pub turn: bool, pub comp: Value, pub tip: String, pub still: Value, pub event_seq: i64 }
-pub struct Opts<'a> { pub delete_branch: &'a str, pub keep_unmerged: bool, pub still: Option<&'a dyn Fn() -> bool>, pub since: Option<Value>, pub first: Option<String> }
-pub fn cleanup(t: &Task, delete_branch: &str) -> Cleanup { cleanup_with(t, Opts { delete_branch, keep_unmerged: false, still: None, since: None, first: None }) }
+pub struct Cleanup { pub kept: Vec<String>, pub ends: Ended, pub in_use: Vec<String>, pub retry: bool, pub turn: bool, pub comp: Value, pub tip: String, pub still: Value, pub event_seq: i64, pub freed: Option<(u64, bool)> }
+/// `archived`: by the rules of `archive.cleanup` (cleanup_archived.rs), which end nothing and ask more.
+pub struct Opts<'a> { pub delete_branch: &'a str, pub keep_unmerged: bool, pub still: Option<&'a dyn Fn() -> bool>, pub since: Option<Value>, pub first: Option<String>, pub archived: bool }
+pub fn cleanup(t: &Task, delete_branch: &str) -> Cleanup { cleanup_with(t, Opts { delete_branch, keep_unmerged: false, still: None, since: None, first: None, archived: false }) }
 fn still_ms() -> i64 { std::env::var("HERDR_PROJECTS_STILL_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(120000) }
-fn settle_ms() -> i64 { std::env::var("HERDR_PROJECTS_SETTLE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(5000) }
+pub(super) fn settle_ms() -> i64 { std::env::var("HERDR_PROJECTS_SETTLE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(5000) }
 #[derive(Clone, Copy)]
 struct AgentNow { busy: bool, unknown: bool, why: Why }
 pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
@@ -63,7 +64,7 @@ fn clean(t: &Task, o: Opts, helpers: &RefCell<Helpers>) -> Cleanup {
     let tip_of = || if t.b("branch") { git_out(&root, &["rev-parse", "--verify", &format!("refs/heads/{}", t.s("branch"))]).unwrap_or_default() } else { String::new() };
     let tip = match (&o.since, &o.first) { (Some(s), _) => s.t("tip"), (None, Some(f)) => f.clone(), (None, None) => tip_of() }; // what is safe to delete is what the first look saw
     let held: RefCell<InUse> = RefCell::default(); // what kept it in use at the last look
-    let later = |kept: Vec<String>| Cleanup { kept, ends: Ended::default(), in_use: held.borrow().all(), retry: true, turn: turn.get(), comp: seen.borrow().clone(), tip: tip.clone(), still: quiet.borrow().clone(), event_seq: get(t.s("id")).map(|c| c.i("eventSeq")).unwrap_or(0) };
+    let later = |kept: Vec<String>| Cleanup { kept, ends: Ended::default(), in_use: held.borrow().all(), retry: true, turn: turn.get(), comp: seen.borrow().clone(), tip: tip.clone(), still: quiet.borrow().clone(), event_seq: get(t.s("id")).map(|c| c.i("eventSeq")).unwrap_or(0), freed: None };
     // An agent herdr cannot place (status "unknown"): its screen must have stood still from one attempt to a later
     // one, its saved conversation end in a finished turn, and nothing run under it.
     let at_rest = |a: &Value| -> Result<(), Why> {
@@ -136,37 +137,42 @@ fn clean(t: &Task, o: Opts, helpers: &RefCell<Helpers>) -> Cleanup {
     let stuck = || later(vec![format!("{} (herdr did not close its space)", tilde(&cwd_of(t).display().to_string()))]);
     // Its session is not there to ask (herdr is down, or gone): whether its agent works is unknown: nothing is touched.
     if still && api.is_none() && !sock.is_empty() && (link.b("pane") || link.b("workspace")) { return later(vec![format!("{} (its herdr session cannot be reached)", tilde(&cwd_of(t).display().to_string()))]); }
+    if o.archived && (ws.is_some() || unknown) { return stuck(); } // an archive closes it first, and only where it runs
     if in_use() { return used(); }
     *helpers.borrow_mut() = super::cleanup_ends::helpers(t);
     let moved = || tip_of() != tip || o.still.map(|f| !f()).unwrap_or(false);
     // Nothing on the branch that your checkout or the commit it started from does not already have.
     let landed = || tip.is_empty() || ["HEAD", t.s("baseSha"), t.s("from")].iter().filter(|r| !r.is_empty()).any(|r| git_out(&root, &["merge-base", "--is-ancestor", &tip, r]).is_ok());
-    let spent = o.keep_unmerged && t.b("branch") && landed();
+    let mut spent = o.keep_unmerged && t.b("branch") && !o.archived && landed();
     let wt = t.s("worktree");
     let wt_short = tilde(wt);
-    let mut ends = Ended::default();
+    let (mut ends, mut freed) = (Ended::default(), None);
+    // What is in it that would be lost, as it stands now.
+    let unsafe_now = || if o.archived { super::cleanup_archived::holds(t, Path::new(wt)) } else { (!flow::git::dirty(Path::new(wt)).is_empty()).then(|| "uncommitted changes".to_string()) };
     if !wt.is_empty() && Path::new(wt).exists() {
         if t.at("plan").b("locked") { crate::plan::lock::unlock(t); } // read-only while its plan waited: a worktree that cannot be written cannot be removed
-        if !flow::git::dirty(Path::new(wt)).is_empty() { return keep(format!("{wt_short} (uncommitted changes)")); }
+        if let Some(why) = unsafe_now() { return keep(format!("{wt_short} ({why})")); }
         if moved() { return keep(format!("{wt_short} (new work arrived during clean-up)")); }
-        if o.keep_unmerged && t.b("branch") && !spent { return keep(format!("{wt_short} (unmerged work on {})", t.s("branch"))); }
+        if o.archived { spent = match super::cleanup_archived::landed(t, &root, Path::new(wt), &tip) { Ok(l) => l, Err(why) => return keep(format!("{wt_short} ({why})")) }; }
+        else if o.keep_unmerged && t.b("branch") && !spent { return keep(format!("{wt_short} (unmerged work on {})", t.s("branch"))); }
         let teardown = command_of(&setting("workspace.teardown", Some(t)));
         if !teardown.is_empty() {
             let env = vec![("HERDR_PROJECTS_ID".to_string(), t.t("id")), ("HERDR_PROJECTS_WORKTREE".into(), wt.into()), ("HERDR_PROJECTS_REPO".into(), root.display().to_string())];
             sh(&teardown, Path::new(wt), &env, 5.0, None, None);
         }
+        if o.archived { freed = Some(crate::disk::size(Path::new(wt), std::time::Instant::now() + std::time::Duration::from_secs(5))); }
         if in_use() { return used(); }
-        if !flow::git::dirty(Path::new(wt)).is_empty() { return keep(format!("{wt_short} (uncommitted changes)")); }
+        if let Some(why) = unsafe_now() { return keep(format!("{wt_short} ({why})")); }
         if moved() { return keep(format!("{wt_short} (new work arrived during clean-up)")); }
         if let Err(why) = super::cleanup_submodules::force(Path::new(wt)) { return keep(format!("{wt_short} ({why})")); }
-        ends = super::cleanup_ends::before_removal(t); // what it left running from its folders goes first
+        if !o.archived { ends = super::cleanup_ends::before_removal(t); } // what it left running from its folders goes first
         // A forced remove looks at nothing, so whether to force is looked at again right before each removal: what was
         // just ended may have saved a file on its way out. A folder already gone has nothing left to lose.
         let fresh = || if Path::new(wt).exists() { super::cleanup_submodules::force(Path::new(wt)) } else { Ok(false) };
         let rm = |force: bool| if force { vec!["worktree", "remove", "--force", wt] } else { vec!["worktree", "remove", wt] };
         let force = match fresh() { Ok(f) => f, Err(why) => return Cleanup { ends, ..keep(format!("{wt_short} ({why})")) } };
         let removed = (|| -> crate::err::Res<()> {
-            match (&api, link.b("ownsWorkspace")) {
+            match (&api, link.b("ownsWorkspace") && !o.archived) {
                 (Some(api), true) => {
                     // `herdr worktree remove` also closes its workspace. If the human closed the workspace, reopen it first.
                     let target = match &ws { Some(w) if w.at("worktree").s("checkout_path") == wt => w.t("workspace_id"), _ => flow::spaces::opening_worktree(api, &root, || api.worktree_open(&root.display().to_string(), wt, ""))?.at("workspace").t("workspace_id") };
@@ -190,11 +196,11 @@ fn clean(t: &Task, o: Opts, helpers: &RefCell<Helpers>) -> Cleanup {
     if let Some(api) = &api { flow::spaces::close_repo_space(api, &root); }
     let mut kept = vec![];
     if t.b("branch") && tip_of() != tip { kept.push(format!("branch {} (new work arrived during clean-up)", t.s("branch"))); }
-    else if t.b("branch") && git_out(&root, &["rev-parse", "--verify", &format!("refs/heads/{}", t.s("branch"))]).is_ok() {
+    else if t.b("branch") && git_out(&root, &["rev-parse", "--verify", &format!("refs/heads/{}", t.s("branch"))]).is_ok() && (spent || !o.archived) {
         let flag = if o.delete_branch == "always" || spent { "-D" } else { "-d" };
         if git_out(&root, &["branch", flag, t.s("branch")]).is_err() { kept.push(format!("branch {} (not merged yet)", t.s("branch"))); }
     }
-    Cleanup { kept, ends, ..Default::default() }
+    Cleanup { kept, ends, freed, ..Default::default() }
 }
 /// After landing: remove the leftovers when that is safe, and say where they are when it is not. A task that ended with
 /// nothing to land is tidied the same way, only its branch is deleted just when git calls it merged.
@@ -214,7 +220,7 @@ pub fn tidy(id: &str, delete_branch: &str) {
     if !t.at("tidy").is_object() { let _ = update_wait(id, 10000, |c| { if !same(c) || c.at("tidy").is_object() { return Ok(Change::Keep); } let m = flow::spaces::tidy_mark(c, delete_branch, ""); c.put("tidy", m.unwrap_or(Value::Null)); Ok(Change::Write) }); }
     let still = || get(id).map(|c| same(&c)).unwrap_or(false);
     let first = if t.at("tidy").b("fresh") { Some(t.at("tidy").t("tip")) } else { None };
-    let kept = cleanup_with(&t, Opts { delete_branch, keep_unmerged: delete_branch != "always", still: Some(&still), since: prev.clone(), first });
+    let kept = cleanup_with(&t, Opts { delete_branch, keep_unmerged: delete_branch != "always", still: Some(&still), since: prev.clone(), first, archived: false });
     // Its temporary files go once its agent has (a kept worktree stays): docs/disk-space.md.
     let freed = if kept.retry { 0 } else { crate::leftovers::sweep::free_ended(&t) };
     let mut left = false;

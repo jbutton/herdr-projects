@@ -27,6 +27,7 @@ pub fn run_job(job: &str, id: &str, extra: &[String]) -> i32 {
         // usage.extra defer: the next agent on worker.fallback takes over from one on extra usage (usage/stop.rs).
         "usage" => crate::usage::stop::handover_job(&id),
         "land" => crate::land::merge::land_job(&id),
+        "cleanup" if has("--archived") => crate::land::cleanup_archived::job(&id),
         "cleanup" => crate::land::cleanup::cleanup_job(&id, if has("--merged") { "merged" } else { "always" }),
         "prpoll" => poll_prs(),
         // What ended tasks left behind (leftovers/sweep.rs).

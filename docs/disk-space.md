@@ -21,7 +21,7 @@ Done, archived or removed, once its agent is gone with its space:
    Code's `/tmp/claude-<uid>/<worktree path with dashes>` of an agent started before this);
 3. its line says what that freed: `Freed 1.4 GB of temporary files.`
 
-A worktree that is kept (it holds unsaved or unmerged work, or `workspace.cleanup` is off) stays as it is: only the
+A worktree that is kept (it holds unsaved or unmerged work, `workspace.cleanup` is off, or the task was archived) stays as it is: only the
 temporary files go. A done task whose agent stays open (`workspace.cleanup` off) loses them too, all but the folders
 its program keeps for itself (Claude Code's scratchpad folder, emptied), so the agent goes on if you talk to it again;
 what it makes after that goes in the sweep once nobody talked to it for an hour. While its agent works, nothing is
@@ -50,9 +50,47 @@ app server is shared by every Codex you run, the board's and yours: it is ended 
 never named for you to end.
 
 `herdr-projects details <id>` lists what still runs under `stillRunning`. Removing a task (`clear`) says the same in
-its answer. A worktree that is kept ends nothing else. Archive keeps everything, so it ends nothing but those helpers:
-its line only names what still runs from the worktree it keeps (`Still running, end it yourself: node …/vite.js (pid
+its answer. A worktree that is kept ends nothing else. Archive ends nothing but those helpers:
+its line only names what still runs from the worktree, which that keeps (`Still running, end it yourself: node …/vite.js (pid
 81234), in …`).
+
+## When a task is archived
+
+Archiving keeps the task's worktree. In a repo whose work lands through code review on GitHub (`merge.by none`), where
+a task is often archived without ever being done here, each one would stay, with its build output and logs.
+`archive.cleanup` removes it with the archive, for you, for one repo or for one task:
+
+```
+herdr-projects set archive.cleanup true --repo mstars
+```
+
+It holds for every way a task is archived: by hand, with `archive --done`, with its project, and by itself after
+`archive.doneAfter`. A task archived before you turned it on is left alone. The worktree goes in the background, right
+after the archive, by a done task's clean-up (`workspace.teardown` runs first), and only where nothing is lost:
+
+- **No unsaved file**, untracked ones included, and no merge, rebase, cherry-pick, revert or bisect under way. What git
+  ignores (logs, build output, a copied `.env`) goes with it.
+- **Every commit is safe:** on a branch a remote has, asked of the remote at that moment, or landed. A squash merge
+  counts as landed where the board made the merge, or GitHub says the pull request with that commit was merged.
+- **Nothing uses it:** no process runs from it (nothing is ended for it), its herdr space is closed, and no other task
+  that is not archived has it.
+- Git is not forced, but for a submodule with nothing to lose in it, as when a task is done.
+
+Its branch stays, unless its work has landed: then that goes too. A branch at a remote is never touched, nor are the
+worktrees of attempts that were not chosen. The task says what happened:
+
+```
+Removed its worktree (3.4 GB). Its branch work/12-x stays: an agent started on it again gets a new worktree from it.
+Removed its worktree (3.4 GB) and its branch work/12-x: its work has landed.
+Kept: ~/wt/proj/work-12-x (uncommitted changes)
+```
+
+One that was kept is not tried again by itself: settle what it says, then restore the task and archive it once more.
+
+**Restoring such a task** starts nothing. When an agent starts on it, or you approve it, its worktree is made again from
+its branch, in the same place, with `workspace.include` and `workspace.setup` as for a fresh one, and its conversation
+goes on. If its branch is gone, the task says so, and an agent started on it begins afresh. While the worktree is being
+removed, a restore asks you to try again in a moment.
 
 ## The sweep
 

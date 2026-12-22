@@ -22,7 +22,7 @@ pub fn land_job(id: &str) {
     if t.s("stage") != "merging" { release(id, false); return; }
     let mut g = Guard::new(id);
     g.expect(&t, &[]);
-    if let Err(e) = land_core(id, &mut g) {
+    if let Err(e) = crate::delegate::remake::remake(&mut g, t).and_then(|_| land_core(id, &mut g)) {
         if !is_aborted(&e) {
             let _ = g.set(|t| { t.put("stage", "approval"); t.put("mergeFailed", true); t.put("msg", "Merge failed"); for (k, v) in failure_patch(&obj(json!({ "stage": "merge", "title": "Merge failed", "detail": e.msg, "next": "Investigate the error, then approve again." }))) { t.insert(k, v); } });
         }
@@ -51,6 +51,7 @@ pub(super) fn landed(id: &str, g: &mut Guard, t: &Task, msg: &str, head: &str, c
     let closed = if head.is_empty() && commit.is_empty() { String::new() } else { super::closes::after_landing(t, &folder_of(t.s("id")), commit) };
     let d = g.set(|t| {
         if !commit.is_empty() { t.put("mergeCommit", commit); }
+        if !head.is_empty() { t.put("landedHead", head); }
         // What GitHub's checks could not be read of (land/checks.rs) is said with it.
         let said = if t.b("checksUnread") { format!("{msg}. {}", t.s("checksUnread")) } else { msg.to_string() };
         let said = if closed.is_empty() { said } else { format!("{}. {closed}", said.trim_end_matches('.')) };

@@ -36,7 +36,7 @@ pub fn pipeline_job(id: &str) {
     let mut g = Guard::new(id);
     g.expect(&t, &[]);
     let text = [t.s("said"), t.s("screen"), t.s("msg")].into_iter().find(|s| !s.is_empty()).unwrap_or("").to_string();
-    if let Err(e) = pipeline(id, &mut g, &text, false, "", None) {
+    if let Err(e) = crate::delegate::remake::remake(&mut g, t).and_then(|_| pipeline(id, &mut g, &text, false, "", None)) {
         if !is_aborted(&e) { let _ = fail(&mut g, failure("workflow", "The finish line failed", &e.msg, "Investigate the error, then finish again."), FailHow::default()); } else { super::review::close_reviewer(id); }
     }
     release(id, false);

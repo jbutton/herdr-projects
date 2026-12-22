@@ -282,3 +282,9 @@ each. This copy makes no version tags yet, so the list is one section.
   that all Codex agents share is ended only when no other Codex runs, so a task that ends or stops no longer cuts off
   the others. ([#81](https://github.com/jbutton/herdr-projects/pull/81),
   [what it left running](docs/disk-space.md#what-it-left-running))
+- `archive.cleanup` (off by default): archiving a task removes its worktree too, by hand, with `archive --done` and by
+  `archive.doneAfter`, for a repo whose tasks are archived without ever being done here. Only where nothing is lost: no
+  unsaved file, no merge or rebase under way, every commit at a remote or landed (also by a squash merge), and nothing
+  using it. Its branch stays unless its work has landed. The task says what went or why it was kept, and a restored one
+  gets its worktree again from its branch. ([#82](https://github.com/jbutton/herdr-projects/pull/82),
+  [when a task is archived](docs/disk-space.md#when-a-task-is-archived))

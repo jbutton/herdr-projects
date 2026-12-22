@@ -91,6 +91,7 @@ pub fn restore_project(want: &str) -> Res<(String, Vec<String>)> {
     let repo = match all.keys().find(|k| k.to_lowercase() == w) { Some(r) => r.clone(), None => repo_named(want)? };
     let name = repo_label(&repo);
     let Some(rec) = all.get(&repo).and_then(|v| v.as_object()).cloned() else { crate::fail!("{name} is not archived.") };
+    if let Some(id) = strings(rec.at("tasks")).into_iter().find(|id| crate::store::tasks::get(id).is_some_and(|t| super::archive::clearing(&t))) { return Err(crate::err::Error::busy(format!("{id} is busy cleaning up after its archive. Try again in a moment."))); }
     let mut back = vec![];
     for id in strings(rec.at("tasks")) { if restore(&id).is_ok() { back.push(id); } }
     let autos: Vec<String> = strings(rec.at("automations")).into_iter().filter(|id| crate::automations::list::turn(id, true).is_ok()).collect();

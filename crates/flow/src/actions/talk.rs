@@ -6,7 +6,7 @@ use super::stop_ends::{end_launched, Ended};
 use crate::agents::installed::interrupt_key;
 use crate::attempts::words::standing_of;
 use crate::clock::now;
-use crate::delegate::described;
+use crate::delegate::{described, remake::REMOVED};
 use crate::err::{Error, Res};
 use crate::flow;
 use crate::flow::live_agent::live_agent;
@@ -77,7 +77,7 @@ pub fn tell_as(id: &str, text: &str, keep_intent: bool, chat: bool) -> Res<Said>
     if cur.s("stage") == "pick" { crate::fail!("{cid} waits for you to pick one of its attempts. Pick first: your words then go to that one's agent."); }
     cleaning_up(&cur)?;
     // A reply to work that ended and was cleaned up starts a new round with that message, in a fresh worktree.
-    if cur.s("stage") == "done" && flow::git::cleaned_up(&cur) {
+    if (cur.s("stage") == "done" || cur.b(REMOVED)) && flow::git::cleaned_up(&cur) {
         queue_text(&cid, &words, Obj::new())?;
         return Ok(say(delegate(&cid, vec![])?, format!("{cid}: an agent is starting a new round with your message")));
     }

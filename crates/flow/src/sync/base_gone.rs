@@ -2,7 +2,7 @@
 //! finds which), the task moves to the branch it went to, with its own commits alone, and its pull request with it. The
 //! base (`from`), the start (`baseSha`) and the reviewed commit change in the one write that keeps the sync
 //! (`patch`), so a move that stopped half-way is simply looked at again. Not merged, you are asked once (`ask`).
-mod landed;
+pub mod landed;
 use super::{fetch_main, fetched_at, Synced};
 use crate::flow::git::{dirty, gh, head_of};
 use crate::flow::task::h;
