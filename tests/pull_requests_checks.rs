@@ -12,6 +12,7 @@ use sw::json::*;
 use sw::store::settings::{change::set_value, lookup::Scope};
 use sw::store::tasks::{update, Change};
 mod disabled_workflow;
+mod every_run;
 mod newest_run;
 mod required_only;
 

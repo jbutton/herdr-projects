@@ -332,7 +332,8 @@ Each check is judged by its newest run, here and in the pull requests' watch, wh
   an older run said (cancelled, failed or still going). This happens with a workflow that has `concurrency` with
   `cancel-in-progress` and starts again on the same commit, for example when a label is added or the pull request is
   edited: the older run ends up cancelled. It also happens with a workflow that runs for both the push and the pull
-  request: the newer run decides.
+  request: the newer run decides (with `merge.checks: required`,
+  [each of the two counts](#only-the-required-checks)).
 - Newest means the job GitHub made last. GitHub numbers jobs as it makes them, re-runs included, so the number decides,
   not the times:
   - a job cancelled before it began is older than the job that replaced it, however late its cancel ended;
@@ -373,6 +374,16 @@ are waited for, and only those can stop the merge. Use it where a slow optional 
 - An optional check that still runs is not waited for. One that failed stops nothing and does not wake the agent.
 - A required check that is not listed yet is waited for, at most `check.timeout`. One that failed goes back to the agent
   as above.
+- **Every run of a required check counts**, as it does for GitHub. A workflow that runs for both the push and the pull
+  request lists the check twice, and it has passed only once both are through:
+  - an older run that still goes is waited for, also when a newer one passed;
+  - an older run that failed or was cancelled stops the merge, unless a newer run for the same event replaced it;
+  - a run that has not listed the required job yet is waited for, and so is one that has not started, where the
+    workflow in the branch runs for that event too. The push's run is waited for 90 seconds at most: GitHub starts it
+    within seconds or never.
+- **A merge that GitHub refuses while a required check runs goes on waiting**, at most `check.timeout`: the board looks
+  at the checks again, and reads GitHub's own words (`Required status check "check" is in progress`). A merge refused
+  for any other reason stops at your approval.
 - A workflow is not waited for as a whole, only the required jobs in it.
 - The row counts the required checks only: `Waiting for GitHub checks · 0 of 1 passed`.
 - **Where nothing is required, or GitHub does not say what is, it acts like `github`**: every check counts.

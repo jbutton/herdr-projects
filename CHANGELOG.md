@@ -299,3 +299,9 @@ each. This copy makes no version tags yet, so the list is one section.
   turn, and it is sent again later. `coordinator restart` starts the program on the model that `coordinator.agent` names
   now. ([#84](https://github.com/jbutton/herdr-projects/pull/84),
   [an old full reading](docs/extra-usage.md#an-old-full-reading))
+- With `merge.checks required`, a merge waits for every run of a required check. Where a workflow runs for both the push
+  and the pull request, only the newer run was looked at, so a merge was tried while the older one still went, and the
+  task stopped at approval with `Pull request could not merge`. A run not listed yet is waited for too, and a merge that
+  GitHub refuses while a required check runs goes on waiting.
+  ([#85](https://github.com/jbutton/herdr-projects/pull/85),
+  [only the required checks](docs/how-work-gets-done.md#only-the-required-checks))
