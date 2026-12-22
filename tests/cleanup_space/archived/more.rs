@@ -23,6 +23,7 @@ fn work_that_gits_status_does_not_show_keeps_it_too() {
 #[test]
 fn a_plan_that_waits_goes_on_after_a_restore_with_its_worktree_set_up_again() {
     let w = cleaning_with(json!({ "plan.approve": "you", "workspace.setup": "echo ready > setup.log" }));
+    unsafe { std::env::set_var("HERDR_PROJECTS_SANDBOX", "bwrap") }; // a plan's writer needs a read-only mount: said to be there
     std::fs::write(w.root.join(".git/info/exclude"), "*.log\n").unwrap();
     let plan = "# Plan\n\n1. Add f.txt.\n";
     let planned = |title: &str| {

@@ -23,7 +23,8 @@ fn cleaning_with(more: Value) -> World {
 }
 /// A task whose work waits for you, one commit on its branch, pushed or not.
 fn work(w: &World, title: &str, pushed: bool) -> Obj {
-    w.script(json!({ "worker": [{ "files": { format!("{title}.txt"): "x\n" }, "commit": title, "note": "Did it." }] }));
+    // Not the title: a squash of it made in the same second would be the very same commit.
+    w.script(json!({ "worker": [{ "files": { format!("{title}.txt"): "x\n" }, "commit": format!("work on {title}"), "note": "Did it." }] }));
     let id = w.add(title);
     delegate(&id);
     let t = settle(&id);
