@@ -8,6 +8,8 @@ use serde_json::json;
 use sw::coordinator::co::Co;
 use sw::json::*;
 
+/// The gap after a turn of yours, typed in its terminal or sent through the board; a wake still queued then waits too.
+mod gap;
 /// A message of yours after the wake's own makes the rest of its turn yours; a wake queued as a person's words does not.
 mod human_after;
 /// The questions of your tasks: a wake's turn answers them, and sends back one that passed review, only under
@@ -154,10 +156,12 @@ fn reasons_wait_for_the_gap_merge_into_one_wake_and_wait_while_it_is_mid_turn_or
     tick(&w);
     assert_eq!(prompts_of(&w, &co).len(), 1, "within the gap");
     minutes(11);
-    // mid-turn (the human typed in its own tab): it waits; at rest again, the reasons go as one wake
+    // mid-turn (the human typed in its own tab): it waits; the gap after that turn over, the reasons go as one wake
     busy(&w, &co); tick(&w);
     assert_eq!(prompts_of(&w, &co).len(), 1);
     end_turn(&w, &co); tick(&w);
+    assert_eq!(prompts_of(&w, &co).len(), 1);
+    minutes(11); tick(&w);
     assert_eq!(last_prompt(&w, &co), format!("Autopilot: {} was added, {} was added", short(&a), short(&b)));
     tick(&w);
     // a turn a message of yours started (through the board): the gap counts from its end
@@ -243,7 +247,7 @@ fn unanswered_wakes_up_to_needs_you_after_and_turning_on_again_resumes() {
     assert_eq!(record(&co).i("unanswered"), 1);
     assert_eq!(record(&co).arr("wakes")[0].at("answered"), &json!(false));
     assert!(!record(&co).arr("pending").iter().any(|r| r.s("why") == "on"));
-    end_turn(&w, &co); minutes(2); tick(&w);
+    end_turn(&w, &co); tick(&w); minutes(2); tick(&w); // seen to end, then the gap
     assert!(last_prompt(&w, &co).contains(&short(&a)));
     minutes(16); tick(&w);
     assert_eq!(record(&co).i("unanswered"), 2);

@@ -34,6 +34,18 @@ pub fn autopilot_turn(co: &Co) -> bool {
     let w = c.at("autopilot").at("turn");
     w.b("id") && w.s("id") == c.s("typedId") && !w.b("ended") && !w.b("yours") && c.at("mark").b("rest") && in_that_turn(&c, &co.socket)
 }
+/// Has a turn ended since the tick last saw it at rest, in the same run of its program, whoever started it? Keeps what
+/// it sees at rest (`restSeen`); the first look only does that, and one that finds it in a turn keeps none finished, so
+/// that turn's end counts.
+pub fn another_ended(ap: &mut Obj, c: &Obj, rest: bool, seq: &Value) -> bool {
+    let was = ap.at("restSeen").clone();
+    if !rest {
+        if !was.is_object() || was.i("run") != c.i("startedAt") { ap.put("restSeen", json!({ "run": c.i("startedAt"), "seq": null })); }
+        return false;
+    }
+    ap.put("restSeen", json!({ "run": c.i("startedAt"), "seq": seq }));
+    was.is_object() && was.i("run") == c.i("startedAt") && !seq.is_null() && was.at("seq") != seq
+}
 /// The last message typed in came from a task's agent or reviewer, and its turn has not ended: who sent it.
 pub fn agents_turn(co: &Co) -> Option<Value> {
     let c = get(co)?;
