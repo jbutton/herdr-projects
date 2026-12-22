@@ -1,5 +1,5 @@
-//! `limit.memory`: the most memory one process of a task may hold (docs/limits.md#memory). While a task has something
-//! running, this user's processes are measured every few seconds, read from the system with no program started. Only
+//! `limit.memory`: the most memory one process of a task may hold (docs/limits.md#memory). While a task may have something
+//! running, also while it waits for you, this user's processes are measured every few seconds, read from the system with no program started. Only
 //! when one is over a limit is it asked whose it is (memory/whose.rs): a task's is ended with what it started, told to
 //! its agent (memory/tell.rs) and noted on the task (memory/record.rs); the agent's own program is only named. The
 //! same command ended three times in one run stops the task, as at the other limits.
@@ -9,7 +9,7 @@ pub mod whose;
 pub mod words;
 
 use super::reached::{stop_at, StopHow};
-use crate::herdr::{busy::found, cli::fake, procs::command};
+use crate::herdr::{cli::fake, procs::command};
 use crate::json::*;
 use crate::leftovers::procs::{end_seen, family::{seen, still, Proc}, mine};
 use crate::memory::held;
@@ -47,17 +47,20 @@ fn over(least: u64) -> Vec<Big> {
     let made = fake().map(|f| f.held()).unwrap_or_default().into_iter().filter(|(_, h)| *h > least).filter_map(|(p, held)| seen(p as i32).map(|proc| Big { proc, held }));
     real.chain(made).collect()
 }
-/// Has the task something running: its agent, its reviewer, or a step of the board's (its setup, its check)?
-fn at_work(t: &Task) -> bool {
-    !t.b("archivedAt") && !t.b("host") && (["working", "reviewing"].contains(&t.s("stage")) || RUNNER_STAGES.contains(&t.s("stage")) || runner_alive(t))
+/// May the task have something running? Not before its agent is put on it, nor once it is done or archived. One that
+/// waits for you may: what its agent left running goes on without it.
+fn may_run(t: &Task) -> bool {
+    !t.b("archivedAt") && !t.b("host") && (runner_alive(t) || !["todo", "progress", "queued", "after", "done"].contains(&t.s("stage")))
 }
+/// Is a run under way, which a third time stops? A task that waits for you is stopped already, and keeps its question.
+fn under_way(t: &Task) -> bool { t.s("stage") == "working" || RUNNER_STAGES.contains(&t.s("stage")) }
 /// Processes that are none of these tasks', until when: one of yours over the limit (a virtual machine) is not asked
 /// about at every look.
 static JUDGED: LazyLock<Mutex<HashMap<(Proc, String), i64>>> = LazyLock::new(Default::default);
 
-/// One look at every task at work.
+/// One look at every task that may have something running.
 pub fn look() {
-    let tasks: Vec<Task> = list(ListOpts { attempts: true, ..Default::default() }).into_iter().filter(at_work).collect();
+    let tasks: Vec<Task> = list(ListOpts { attempts: true, ..Default::default() }).into_iter().filter(may_run).collect();
     if tasks.is_empty() { return; }
     for t in &tasks { tell::owed(t); }
     let limits: Vec<Option<u64>> = tasks.iter().map(|t| bytes(&setting_text("limit.memory", Some(t)))).collect();
@@ -82,23 +85,24 @@ fn judge(t: &Task, limit: u64, big: &[&Big], now: i64) {
     for (i, (b, role, group)) in groups.iter().enumerate() {
         // Started by another that is over it too: ended with that one.
         if groups.iter().enumerate().any(|(j, (_, _, g))| j != i && g[1..].contains(&b.proc)) { continue; }
-        end_one(t.s("id"), limit, b, *role, group);
-        if get(t.s("id")).is_some_and(|t| t.s("stage") == "stopped") { return; }
+        if end_one(t.s("id"), limit, b, *role, group) { return; }
     }
 }
 /// Noted on the task first, so that a check that fails for it finds the reason there; then ended.
-fn end_one(id: &str, limit: u64, b: &Big, role: Role, group: &[Proc]) {
+/// Did it stop the task?
+fn end_one(id: &str, limit: u64, b: &Big, role: Role, group: &[Proc]) -> bool {
     let pid = b.proc.pid;
-    let Some(line) = command(pid as i64).filter(|_| still(&b.proc)) else { return };
-    let name = found(pid as i64).trim_end_matches(&format!(" (pid {pid})")).to_string();
+    let Some(line) = command(pid as i64).filter(|_| still(&b.proc)) else { return false };
+    let name = words::named(&line);
     let times = record::ended(id, &Ended { proc: &b.proc, line: &line, name: &name, held: b.held, limit, role });
     let left = end_seen(group);
     crate::hook::log(&format!("memory: {id}: {name} (pid {pid}) held {}, over {}: {}", crate::memory::say(b.held), crate::memory::say(limit), if left.contains(&pid) { "it would not end" } else { "ended" }));
-    let Some(times) = times else { return }; // noted at an earlier look, and only now gone (or still there)
+    let Some(times) = times else { return false }; // noted at an earlier look, and only now gone (or still there)
     if left.contains(&pid) { record::would_not_end(id, &b.proc); }
-    let Some(t) = get(id) else { return };
-    if times < TIMES { tell::owed(&t); crate::flow::sidebar::tell_sidebar(&t); return; }
+    let Some(t) = get(id) else { return false };
+    if times < TIMES || !under_way(&t) { tell::owed(&t); crate::flow::sidebar::tell_sidebar(&t); return false; }
     let role = if t.s("stage") == "reviewing" { "reviewer" } else { "agent" };
     stop_at(id, "memory", &spell(limit), b.held as f64, StopHow { role: role.into(), extra: obj(json!({ "name": name, "times": times })), ..Default::default() });
     record::all_told(id); // the stop says it, and so do the words that carry the task on
+    true
 }

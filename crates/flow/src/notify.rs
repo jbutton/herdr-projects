@@ -21,30 +21,32 @@ pub fn event_of(t: &Obj) -> &'static str {
     if st == "approval" && held_for_now(t) && !t.b("failure") && !t.b("prFailure") { return ""; } // main could not be fetched, for now: the board tries again
     if st == "approval" { return if t.b("failure") || t.b("prFailure") || t.b("syncBlocked") { "needs you" } else { "ready to approve" }; }
     if crate::usage::words::untold(t) { return crate::usage::words::EVENT; } // once per task and episode of extra usage
-    if memory::untold(t) { return memory::EVENT; } // once per process that was ended for its memory
     ""
 }
-fn noted(t: &Obj, event: &str) -> bool { event != memory::EVENT && t.at("notice").s("event") == event && (event.is_empty() || t.at("notice").s("stage") == t.s("stage")) }
+fn noted(t: &Obj, event: &str) -> bool { t.at("notice").s("event") == event && (event.is_empty() || t.at("notice").s("stage") == t.s("stage")) }
 /// A task held behind main for now is passed over, its notice as it was: what it was told stays told, so the hold's end
 /// (main fetched again, the same work ready to approve) is no news either.
 fn passed_over(t: &Obj) -> bool { event_of(t).is_empty() && held_for_now(t) }
+/// A program of it ended for its memory is told once, beside where the task stands, once that is told: also of a task
+/// that waits for you.
+fn of_memory(t: &Obj) -> bool { memory::untold(t) && (event_of(t).is_empty() || noted(t, event_of(t))) }
 /// The housekeeping pass: each event is noted on its task once (`notice`), and the command is run for it.
 pub fn notify_pass(tasks: &[Obj]) {
     let how = setting_text("board.notify", None);
     for seen in tasks {
-        if passed_over(seen) || noted(seen, event_of(seen)) { continue; }
-        let mut fresh = false;
+        if !of_memory(seen) && (passed_over(seen) || noted(seen, event_of(seen))) { continue; }
+        let mut fresh = "";
         let Ok(t) = update(seen.s("id"), |t| {
+            if of_memory(t) { t.obj_mut("memory").put("news", false); fresh = memory::EVENT; return Ok(Change::Write); }
             let ev = event_of(t);
             if passed_over(t) || noted(t, ev) { return Ok(Change::Keep); }
             t.put("notice", if ev.is_empty() { Value::Null } else { json!({ "event": ev, "stage": t.s("stage"), "at": now() }) });
             if ev == crate::usage::words::EVENT { let w = t.at("extra").at("window").clone(); t.put("extraTold", w); }
-            if ev == memory::EVENT { t.obj_mut("memory").put("news", false); }
-            fresh = !ev.is_empty();
+            fresh = ev;
             Ok(Change::Write)
         }) else { continue };
-        if !fresh || how == "none" || how == "bell" { continue; }
-        let env = [("HERDR_PROJECTS_ID", t.t("id")), ("HERDR_PROJECTS_TITLE", t.t("title")), ("HERDR_PROJECTS_EVENT", t.at("notice").t("event"))];
+        if fresh.is_empty() || how == "none" || how == "bell" { continue; }
+        let env = [("HERDR_PROJECTS_ID", t.t("id")), ("HERDR_PROJECTS_TITLE", t.t("title")), ("HERDR_PROJECTS_EVENT", fresh.to_string())];
         crate::runner::detached_sh(&how, &env);
     }
 }

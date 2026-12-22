@@ -10,6 +10,15 @@ use crate::store::tasks::Task;
 pub const EVENT: &str = "memory limit";
 fn size(e: &Value, k: &str) -> String { say(e.at(k).as_u64().unwrap_or(0)) }
 
+/// A command line made short, for a row: its words but the flags, a path by its last part (`python3 …/pytest …/test_a.py`).
+pub fn named(line: &str) -> String {
+    let base = |w: &str| w.trim_end_matches('/').rsplit('/').next().unwrap_or(w).to_string();
+    let short: Vec<String> = line.split_whitespace().enumerate().filter(|(i, w)| *i == 0 || !w.starts_with('-')).map(|(i, w)| if i > 0 && w.contains('/') { format!("…/{}", base(w)) } else { base(w) }).collect();
+    let s = short.join(" ");
+    if s.chars().count() > NAME { format!("{}…", s.chars().take(NAME - 1).collect::<String>().trim_end()) } else { s }
+}
+const NAME: usize = 60;
+
 /// What the one that started them is told.
 pub fn told(those: &[Value]) -> String {
     let who = |e: &Value| match e.s("role") { "agent" | "reviewer" => "a program you started", "setup" => "a program of the repo's setup", "check" => "a program of the repo's check", _ => "a program this task started" };

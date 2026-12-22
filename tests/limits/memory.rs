@@ -92,13 +92,13 @@ fn a_process_id_that_means_another_process_by_now_is_not_touched() {
 }
 
 #[test]
-fn none_turns_it_off_and_a_task_with_nothing_running_is_not_looked_at() {
+fn none_turns_it_off_and_a_task_that_is_done_is_not_looked_at() {
     let w = world_with(Opts { repo: true, settings: json!({ "limit.memory": "none" }), ..Default::default() });
     let id = at_work(&w, json!({ "child": true }));
     holds(&w, 3, 4096); look();
     assert!(killed(&w).is_empty());
     limit("16g", &Scope::you());
-    sw::store::tasks::patch(&id, |t| { t.put("stage", "approval"); }).unwrap();
+    sw::store::tasks::patch(&id, |t| { t.put("stage", "done"); }).unwrap();
     let before = calls(&w).len();
     look();
     assert!(killed(&w).is_empty() && calls(&w).len() == before, "herdr is not even asked");
@@ -145,9 +145,52 @@ fn the_same_command_ended_three_times_in_one_run_stops_the_task_with_its_work_ke
     let last = prompts(&w, r.at("link").s("pane")).pop().unwrap();
     assert!(last.contains("The board stopped you because `sleep 600` was ended 3 times for holding more than 16 GB of memory (limit.memory).") && last.contains("The limit was raised: find what makes it grow"), "{last}");
     // a new run counts from the start
-    assert_eq!(sw::limits::memory::record::same_command("tests-3f9a2c41d07b5e68 …/x"), "tests …/x", "a program built anew is the same command");
+    assert_eq!(sw::limits::memory::record::same_command("target/debug/deps/tests-3f9a2c41d07b5e68  -q x"), "target/debug/deps/tests -q x", "a program built anew is the same command");
+    assert_eq!(sw::limits::memory::record::same_command("/tmp/go-build123/b001/a.test"), "/tmp/go-build/b001/a.test");
     run_again(&w, 3, "d"); holds(&w, 3, 40); look();
     assert_eq!(task(&id).s("stage"), "working");
+}
+
+#[test]
+fn three_commands_of_one_runner_are_three_commands_and_each_is_named_with_its_file() {
+    let w = world_with(Opts { repo: true, settings: json!({ "limit.memory": "16g" }), ..Default::default() });
+    let id = at_work(&w, json!({ "child": true }));
+    let runs = |file: &str, born: &str| {
+        w.patch(|s| s["lines"] = json!({ "3": format!("/usr/bin/python3 -X dev /venv/bin/pytest -q tests/{file}") }));
+        run_again(&w, 3, born); holds(&w, 3, 20); look();
+        row(&id).at("limits").t("near")
+    };
+    assert_eq!(runs("test_alpha.py", "a"), "Ended python3 dev …/pytest …/test_alpha.py at 20 GB");
+    assert_eq!(runs("test_beta.py", "b"), "Ended python3 dev …/pytest …/test_beta.py at 20 GB");
+    runs("test_gamma.py", "c");
+    assert_eq!((task(&id).s("stage"), told(&w, &id).len()), ("working", 3));
+    runs("test_beta.py", "d"); runs("test_beta.py", "e");
+    assert_eq!(task(&id).s("msg"), "stopped at its 16 GB memory limit: python3 dev …/pytest …/test_beta.py passed it 3 times");
+    let long = sw::limits::memory::words::named(&format!("node {}", "word ".repeat(40)));
+    assert!(long.chars().count() <= 60 && long.ends_with('…'), "{long}");
+}
+
+#[test]
+fn what_the_agent_left_running_is_ended_while_the_task_waits_which_goes_on_waiting() {
+    for stage in ["asks", "approval", "failed", "nosummary", "plan", "reviewneeds", "stopped"] {
+        let w = world_with(Opts { repo: true, settings: json!({ "limit.memory": "16g", "board.notify": "tell-me" }), ..Default::default() });
+        let id = at_work(&w, json!({ "child": true }));
+        sw::store::tasks::patch(&id, |t| { t.put("stage", stage); t.put("msg", "Where it stands"); }).unwrap();
+        notified(&id); // where it stands is told
+        holds(&w, 3, 172); look();
+        assert_eq!((killed(&w), told(&w, &id).len()), (vec![3], 0), "{stage}: ended, its agent not woken");
+        assert_eq!((notified(&id), notified(&id)), (vec!["memory limit".to_string()], vec![]), "{stage}: told once, and where it stands not again");
+        let line = sw::shown::row_says::sentence(&row(&id)).text();
+        assert!(line.ends_with("Ended sleep 600 at 172 GB"), "{stage}: {line}");
+        // again and again: ended each time, and the task keeps what it waits with
+        for born in ["b", "c", "d", "e"] { run_again(&w, 3, born); look(); assert_eq!(killed(&w), vec![3], "{stage}"); notified(&id); }
+        let t = task(&id);
+        assert_eq!((t.s("stage"), t.s("msg"), t.at("limitStop").is_null()), (stage, "Where it stands", true));
+        assert!(notified(&id).is_empty());
+        sw::store::tasks::patch(&id, |t| { t.put("stage", "working"); }).unwrap();
+        look(); look();
+        assert_eq!(told(&w, &id).len(), 1, "{stage}: told once it works again");
+    }
 }
 
 #[test]
@@ -157,7 +200,7 @@ fn three_times_during_a_review_stops_the_review_and_carrying_on_reviews_again() 
     // its review is under way: another agent of this world stands in for the reviewer, in a tab of its own
     let other = at_work(&w, json!({}));
     let pane = task(&other).at("link").t("pane");
-    sw::store::tasks::patch(&other, |t| { t.put("stage", "approval"); }).unwrap();
+    sw::store::tasks::patch(&other, |t| { t.put("stage", "done"); }).unwrap();
     let began = sw::clock::now();
     sw::store::tasks::patch(&id, |t| { t.put("stage", "reviewing"); t.put("reviewAt", began); t.obj_mut("link").put("reviewer", json!({ "kind": "claude", "pane": pane.clone() })); }).unwrap();
     let t = task(&id);

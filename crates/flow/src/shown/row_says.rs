@@ -35,6 +35,15 @@ pub fn row_fields(r: &Obj, now: i64) -> Fields {
 }
 /// What a row says: under its name on a live task's row, after its name on any other. Never what its heading says.
 pub fn sentence(r: &Obj) -> Inked {
+    let said = stands(r);
+    // A program ended for its memory while the task is not at work: after where it stands (at work: before it, below).
+    let line = r.at("limits").at("memory").s("line");
+    if line.is_empty() || r.s("state") == "working" { return said; }
+    let line = clean(line);
+    let apart = if said.is_empty() { "" } else { " · " };
+    said.add(Inked::of(format!("{apart}{line}"), Ink::Peach))
+}
+fn stands(r: &Obj) -> Inked {
     let words = |s: &str| clean(s).replace("**", "").replace('`', "");
     let quiet = |s: String| Inked::of(s, Ink::Soft);
     let plainly = |s: String| Inked::of(s, Ink::Text);

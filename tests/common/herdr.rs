@@ -44,6 +44,7 @@ impl Fake for FakeHerdr {
     /// the MCP server `uv tool run` runs
     fn command(&self, pid: i64) -> Option<String> {
         let tool = self.st.borrow().arr("panes").iter().any(|p| p.b("tool"));
+        if let Some(c) = self.st.borrow().at("lines").so(&pid.to_string()) { return Some(c.into()); } // a test says what it runs
         match pid { 2 if tool => Some("node /srv/app/dev-server.js --port 3000".into()), 2 => Some("node /opt/mcp/server.js --stdio".into()), 6 => Some("/usr/bin/python3 /home/me/.cache/uv/archive-v0/x/bin/analytics-mcp".into()), 3 => Some("sleep 600".into()), 4 => Some("gopls telemetry".into()), 5 => Some("gopls".into()), _ => None }
     }
     /// Ending a fake agent's process: its pane is at its shell again. Every process ended is noted (`killed`).

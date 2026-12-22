@@ -117,7 +117,7 @@ usual ones.
 | `Merge` | after your yes, by itself, or by code review on GitHub (`merge.by none`: never by the board), how it lands, and whether a pull request is opened. A research-only task has `Research` here instead: it merges nothing. A [chat-only](chat.md) one has `Chat` (`no change to the repo · ends when you say`), and no `Reviewer`, `Review when`, `Send back` or `Check` rows: none of them runs | `merge.by`, `merge.method`, `merge.pr`, `research.only`, `chat.only` |
 | `Limits` | the longest run and the most tokens, both of them (`2h a run · no token limit`); only where one is set, or somebody said `none`. The most memory for a process is said here too once somebody chose it (`16g memory a process`) | `limit.time`, `limit.tokens`, `limit.memory` |
 | `Workspace` | what the worktree starts from, what sets it up, is copied in and tears it down, and whether it is removed when done | `workspace.*` |
-| `Also` | in a word each, what has no row of its own while it is nothing: `one attempt`, `not research only`, `no limits`, `no fallback` | |
+| `Also` | in a word each, what has no row of its own while it is nothing: `one attempt`, `not research only`, `no limits set`, `no fallback` | |
 
 - **Only a value set for this task alone is marked**: a `*` after it, in the accent colour, and one dim line under the
   rows, `* this task only` (the first line to go where room is short). Every other value looks the same, whether it is

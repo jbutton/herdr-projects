@@ -70,8 +70,10 @@ started it is gone. What you start in the worktree yourself, from an editor or a
 size, which many tools show, shrinks under pressure while the process goes on growing. On macOS it is the physical
 footprint (Activity Monitor's "Memory"), on Linux the resident size and the swap together.
 
-**When.** Every 5 seconds while a task has something running, by the keeper, or by an open board where no keeper runs.
-A look reads the numbers from the system and starts no program. With no task at work nothing is measured.
+**When.** Every 5 seconds, by the keeper, or by an open board where no keeper runs. A look reads the numbers from the
+system and starts no program. A task counts from the moment its agent is put on it until it is done or archived, also
+while it waits for you (a question, an approval, a failure, a stop): what its agent left running goes on without it.
+With no such task nothing is measured.
 
 **A process over its limit is ended**, with everything it started:
 
@@ -83,9 +85,11 @@ A look reads the numbers from the system and starts no program. With no task at 
 - **The task goes on.** Its row says `Ended pytest …/test_x.py at 31 GB` until the run is over, its panel has it as
   `Memory`, `details <id>` lists every one under `limits`, and `board.notify` is told once (`memory limit`).
 
-**The same command ended three times in one run** stops the task as at the other limits: its work is kept, it waits for
+**The same command ended three times in one run** (the whole command line is the same: pytest on three different files
+is three commands) stops the task as at the other limits: its work is kept, it waits for
 you as `stopped at its 16 GB memory limit: pytest …/test_x.py passed it 3 times`, and you carry on
-[the same three ways](#carrying-on).
+[the same three ways](#carrying-on). A task that waits for you already is not stopped for it: it keeps its question or
+its approval, and its row says the ended program after it.
 
 **Never ended**: the agent's own program and the reviewer's. When one of them is over the limit, the row says so
 (`claude itself holds 20 GB, over 16 GB`), `board.notify` is told once, and nothing else happens. Nor anything the board
