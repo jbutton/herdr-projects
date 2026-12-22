@@ -100,6 +100,13 @@ pub fn awake(hours: &str, at: i64) -> bool {
     // Across midnight: from the evening of an awake day to the morning after it.
     (h.days.contains(&wd) && min >= h.from) || (h.days.contains(&((wd + 6) % 7)) && min < h.to)
 }
+/// The first moment from `at` (ms) on that is within the awake hours: `at` itself, or where a day or its hours begin.
+pub fn awake_from(hours: &str, at: i64) -> i64 {
+    if awake(hours, at) { return at; }
+    let (Ok(h), Some(t)) = (hours_of(hours), Local.timestamp_millis_opt(at).single()) else { return at };
+    let begins = |n: u64, min: u32| t.date_naive().checked_add_days(chrono::Days::new(n))?.and_hms_opt(min / 60, min % 60, 0)?.and_local_timezone(Local).earliest().map(|d| d.timestamp_millis());
+    (0..=8).flat_map(|n| [begins(n, 0), begins(n, h.from)]).flatten().find(|x| *x > at && awake(hours, *x)).unwrap_or(at)
+}
 
 #[cfg(test)]
 mod tests {

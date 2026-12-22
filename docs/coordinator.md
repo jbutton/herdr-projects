@@ -84,6 +84,8 @@ at the bottom, and the circle shows red in its own pane in any terminal, whateve
   the same.
 - Its row shows `?`, as when it ends on a question, and the chat box's edge turns red: it waits for you. Any
   coordinator's: this machine's, a project's, another machine's.
+- Its pane in [Herdr's sidebar](sidebar.md) says `asks you`, with the first line of the question under it, until you
+  answer. A message that only reports something shows neither.
 
 ## Going into it
 

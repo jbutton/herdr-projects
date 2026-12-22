@@ -288,6 +288,11 @@ each. This copy makes no version tags yet, so the list is one section.
   using it. Its branch stays unless its work has landed. The task says what went or why it was kept, and a restored one
   gets its worktree again from its branch. ([#82](https://github.com/jbutton/herdr-projects/pull/82),
   [when a task is archived](docs/disk-space.md#when-a-task-is-archived))
+- A coordinator whose last message asks you something says `asks you` in herdr's agents list too, with the first line of
+  the question, until you answer. On autopilot with today's wakes used, its row and its entry there say `no wakes left
+  today`, when the next can come and what waits for it, and the next day's first wake names all of it. `autopilot show`
+  counts the wakes: `Wakes: 6 of 24 used today`. ([#83](https://github.com/jbutton/herdr-projects/pull/83),
+  [when today's wakes are used](docs/autopilot.md#when-todays-wakes-are-used))
 - With `merge.checks required`, a merge waits for every run of a required check. Where a workflow runs for both the push
   and the pull request, only the newer run was looked at, so a merge was tried while the older one still went, and the
   task stopped at approval with `Pull request could not merge`. A run not listed yet is waited for too, and a merge that
