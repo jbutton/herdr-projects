@@ -36,7 +36,7 @@ each program names its models its own way:
 
 | Program | Written as | Its names |
 |---|---|---|
-| `claude` | `claude/opus`, `claude/claude-opus-5-5`, `claude/claude-opus-5-5[1m]` | a short name (`default`, `fable`, `opus`, `sonnet`, `haiku`, `opusplan`: each the newest of its kind) or one of its full names (`herdr-projects models claude`) |
+| `claude` | `claude/opus`, `claude/claude-opus-5-6`, `claude/claude-opus-5-6[1m]` | a short name (`default`, `fable`, `opus`, `sonnet`, `haiku`, `opusplan`: each the newest of its kind) or one of its full names (`herdr-projects models claude`) |
 | `codex` | `codex/gpt-6.1-sol` | what `codex debug models` lists for the account it is signed in with |
 | `pi` | `pi/anthropic/claude-opus-5-5` (its provider first), `pi/anthropic/claude-opus-5-5:high` | what `pi --list-models` lists |
 | `cursor` | `cursor/claude-opus-5-5-high`, `cursor/claude-opus-4-8[effort=high]` | what `cursor-agent models` lists; a listed model's name without its last part takes parameters in brackets |

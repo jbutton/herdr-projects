@@ -22,7 +22,13 @@ pub fn connect(url: &str) -> Result<Ws, String> {
     let _ = tcp.set_nodelay(true);
     tcp.set_read_timeout(Some(Duration::from_secs(15))).ok();
     let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-    let config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+    // ring is marked deprecated only for having no post-quantum key exchange. The other provider, aws-lc, is a C library,
+    // which the musl release builds are to do without (Cargo.toml).
+    #[allow(deprecated)]
+    let ring = rustls::crypto::ring::default_provider();
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(ring))
+        .with_safe_default_protocol_versions().map_err(|e| e.to_string())?
+        .with_root_certificates(roots).with_no_client_auth();
     let server = rustls::pki_types::ServerName::try_from(name.clone()).map_err(|e| e.to_string())?;
     let conn = rustls::ClientConnection::new(Arc::new(config), server).map_err(|e| e.to_string())?;
     let tls = rustls::StreamOwned::new(conn, tcp);
