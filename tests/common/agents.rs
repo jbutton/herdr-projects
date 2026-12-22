@@ -165,6 +165,7 @@ pub fn play(f: &F, pi: usize, prompt: &str) {
     {
         let mut st = f.st.borrow_mut();
         arr(&mut st["panes"][pi]["agent"], "prompts").push(json!(prompt));
+        if role == "reviewer" { arr(&mut st, "briefs").push(json!(prompt)); } // its tab closes with its prompts
         F::bump(&mut st, pi, "working", false);
     }
     run(f, pi, prompt, step);

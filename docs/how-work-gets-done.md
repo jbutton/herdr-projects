@@ -507,7 +507,8 @@ review's box carries the same line (with when, and how often); the row keeps sho
 
 Typing in the agent's own terminal, or replying from the board, starts all of this over: an approval is withdrawn, a
 pending auto-merge is cancelled (a cancellation that fails is saved as a visible failure), and the old review is marked
-stale. A chat with reviewed work is the exception: what it starts over only counts once the code changed.
+stale. The next review still reads only what is new since the last one ([the gate](gate.md#what-a-later-review-reads)).
+A chat with reviewed work is the exception: what it starts over only counts once the code changed.
 
 ### Chatting with a finished task re-reviews only what changed
 

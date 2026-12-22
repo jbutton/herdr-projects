@@ -6,6 +6,7 @@ pub mod archive_project;
 pub mod filing;
 pub mod finish_line;
 pub mod finish_stuck;
+pub mod full_review;
 pub mod limits;
 pub mod pins;
 pub mod plan;

@@ -231,3 +231,8 @@ each. This copy makes no version tags yet, so the list is one section.
   [how work gets done](docs/how-work-gets-done.md#the-finish-line))
 - Claude takes `claude-opus-5-6` and `claude-sonnet-5-6`: a setting that names one is no longer refused.
   ([#71](https://github.com/jbutton/herdr-projects/pull/71))
+- A later review reads only what came after the commit the last one looked at, with the findings that one left, also
+  after a reply; before, any reply started a full review again, and a later round was still told to read the whole
+  branch. A new finding in older code counts only if it is critical. `herdr-projects review <id> --full` asks for a full
+  review. ([#72](https://github.com/jbutton/herdr-projects/pull/72),
+  [what a later review reads](docs/gate.md#what-a-later-review-reads))
