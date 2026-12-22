@@ -32,6 +32,8 @@ fn last_lines(w: &World) -> Vec<String> { agents(w)[0].at("agent").arr("prompts"
 struct Hooked { inner: Rc<common::herdr::FakeHerdr>, on: RefCell<Box<dyn FnMut(&[String]) -> Option<Ran>>> }
 impl Fake for Hooked {
     fn run(&self, args: &[String], input: &str) -> Ran { let r = (self.on.borrow_mut())(args); r.unwrap_or_else(|| self.inner.run(args, input)) }
+    fn stands_for(&self, pid: i64) -> bool { self.inner.stands_for(pid) }
+    fn born(&self, pid: i64) -> String { self.inner.born(pid) }
     fn kids(&self, pid: i64) -> Vec<i64> { self.inner.kids(pid) }
     fn wired_to(&self, pid: i64, group: &[i64]) -> Option<bool> { self.inner.wired_to(pid, group) }
     fn kill(&self, pid: i64) { self.inner.kill(pid) }
