@@ -77,6 +77,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
         }
         let r = sync::sync_main(&t, &tree);
         if r.status == "conflict" { sync::conflict_back(id, g, &tree, &r, &mut |g, failure, seen| { let _ = fail(g, failure, FailHow { keep_intent: true, patch: seen }); }); return Ok(()); }
+        if r.ask.is_some() { return super::sync_job::which_branch(g, &r); }
         // Main could not be read (status "error"): the finished work is not failed for it. It is checked and reviewed,
         // then waits as "behind main", never approvable, while the board tries the sync again by itself (sync_job.rs).
         own_sync = Some(r);
@@ -88,7 +89,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     let mut kept: Option<Value> = None;
     let mut kept_how: Option<Value> = None;
     let full = full_asked(&t); // a person asked for a full review: none stands in for it
-    if let Some(r) = sync_r.filter(|_| !full) { if r.status == "merged" && r.overlap.as_ref().map(|o| o.is_empty()).unwrap_or(false) && t.s("reviewedHead") == r.before { kept = current_review(&t).cloned(); if kept.is_some() { kept_how = Some(json!({ "from": r.before, "merges": 1, "resolved": [] })); } } }
+    if let Some(r) = sync_r.filter(|_| !full) { if r.status == "merged" && r.overlap.as_ref().map(|o| o.is_empty()).unwrap_or(false) && (t.s("reviewedHead") == r.before || (r.moved.is_some() && t.s("reviewedHead") == r.head)) { kept = current_review(&t).cloned(); if kept.is_some() { kept_how = Some(json!({ "from": r.before, "merges": 1, "resolved": [] })); } } }
     if kept.is_none() && !full && !check.is_empty() && !tree.is_empty() && ch.s("review.when") != "never" {
         if let (Some(r), Some((review, head, _))) = (sync_r.filter(|r| !r.target.is_empty()), passed_review(&t)) {
             let m = sync::merge_only(&tree, &head, &r.target);
@@ -167,6 +168,7 @@ pub fn pipeline(id: &str, g: &mut Guard, text: &str, keep_intent: bool, reason: 
     let why = if tree.is_empty() || research { None } else {
         let before = sync_r.map(|r| if r.status == "merged" { r.before.clone() } else { r.head.clone() }).filter(|h| !h.is_empty()).unwrap_or_else(|| flow::git::head_of(Path::new(&tree)));
         let base = [t.s("baseSha"), t.s("from")].into_iter().find(|s| !s.is_empty()).unwrap_or("HEAD").to_string();
+        let base = sync_r.and_then(|r| r.moved.as_ref()).map(|m| m.start.clone()).unwrap_or(base);
         already::nothing_to_land(&t, Path::new(&tree), already::made_commits(Path::new(&tree), &base, &before, &prev_main), ask)
     };
     t = g.set(|t| t.put("doneWhy", why.clone().map(Value::from).unwrap_or(Value::Null)))?;

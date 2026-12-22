@@ -16,8 +16,8 @@ use sw::json::*;
 /// `jobs` (each run's jobs), `statuses` (the commit's statuses), `actionsFail` (it may not read Actions either).
 /// `actionsOff`: GitHub Actions is turned off for the repo.
 /// `noLogin`: gh is not logged in where it runs (a keeper started without the login shell's GH_TOKEN): every call fails.
-/// `prs`: the pull requests GitHub has for a head branch (`pr list --head`), each { number, url, state }; none by
-/// default. `archived`: the repo is archived on GitHub (`repo view`). `origin`: the bare repo the board pushes to; the
+/// `prs`: the pull requests GitHub has for a head branch (`pr list --head`), each { number, url, state } and, to
+/// be given for that branch alone, `headRefName`; none by default. `archived`: the repo is archived on GitHub (`repo view`). `origin`: the bare repo the board pushes to; the
 /// pull request's `headRefOid` is then what its head branch holds there (the one `pr create --head` named, or `headBranch`),
 /// and `newer` the checks of a commit pushed there after the one `view` names. The pull request's `body` is the one
 /// `pr create` or `pr edit` gave it last (or `view`'s own). `issueFail`: `issue close` fails with these words;
@@ -132,7 +132,10 @@ impl FakeGh {
             ("api", p) if p.contains("/branches/") => ok(&strings(c.at("required")).join("\n")),
             ("api", p) if p.starts_with("repos/") => if c.b("baseFail") { fail("HTTP 403") } else { let k = p.rsplit('/').next().unwrap_or(""); ok(&c.at("base").i(k).to_string()) },
             // How many of the repo's last pull requests had checks: `others`.
-            ("pr", "list") if has("--head") => ok(&if c.at("prs").is_array() { c.at("prs").to_string() } else { "[]".into() }),
+            ("pr", "list") if has("--head") => {
+                let of = a.iter().position(|s| s == "--head").and_then(|i| a.get(i + 1)).cloned().unwrap_or_default();
+                ok(&json!(c.arr("prs").iter().filter(|p| !p.b("headRefName") || p.s("headRefName") == of).collect::<Vec<_>>()).to_string())
+            }
             ("pr", "list") => ok(&c.i("others").to_string()),
             ("repo", "view") => ok(if c.b("archived") { "true" } else { "false" }),
             ("run", "view") => if c.b("log") { ok(c.s("log")) } else { fail("log not found") },

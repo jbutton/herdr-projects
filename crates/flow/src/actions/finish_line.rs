@@ -52,7 +52,7 @@ pub fn approve(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said
         let checks = crate::land::checks::failed_on(t).filter(|_| crate::land::checks::looked_at(t));
         if let Some(why) = checks.as_ref().filter(|_| !anyway) { crate::fail!("{0} was not merged: {why}. Send the failure to the agent with: herdr-projects fix {0}. To merge it all the same: herdr-projects approve {0} --anyway", t.s("id")); }
         // Main moved and the board could not bring this branch up to date yet: what was reviewed is not what would land.
-        if t.b("syncBlocked") { crate::fail!("{} is behind main and cannot be approved yet: {}. The board keeps trying to bring it up to date.", t.s("id"), t.at("syncBlocked").s("why")); }
+        if t.b("syncBlocked") { crate::fail!("{}", crate::sync::not_approvable(t.at("syncBlocked"), &format!("{} is behind main and cannot be approved yet", t.s("id")))); }
         if runner_alive(t) { crate::fail!("{} is busy. Try again in a moment.", t.s("id")); }
         t.put("stage", "merging"); t.put("msg", "Merging"); t.put("requireApproval", false); t.put("since", now()); t.put("mergeFailed", false);
         let mut mi = json!({ "approvedAt": now(), "repairs": t.at("mergeIntent").i("repairs"), "verifiedHead": t.at("reviewedHead") });

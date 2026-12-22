@@ -236,3 +236,8 @@ each. This copy makes no version tags yet, so the list is one section.
   branch. A new finding in older code counts only if it is critical. `herdr-projects review <id> --full` asks for a full
   review. ([#72](https://github.com/jbutton/herdr-projects/pull/72),
   [what a later review reads](docs/gate.md#what-a-later-review-reads))
+- A task whose base branch was merged and deleted at origin moves to the branch it was merged into, with its own commits
+  alone (also after a squash or rebase merge) and its pull request with it; before, every sync failed without end and the
+  task could not be approved. A move that conflicts goes to the agent with the command to run, and where no merge is
+  found you are asked once which branch to use. ([#73](https://github.com/jbutton/herdr-projects/pull/73),
+  [a base that was merged and deleted](docs/how-work-gets-done.md#a-base-that-was-merged-and-deleted))

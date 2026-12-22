@@ -183,7 +183,8 @@ The panel (`Alt+P`) says why in plain words under **Behind main**, and what git 
 | origin asked for a login | make `git fetch origin` work in your checkout without a prompt: an SSH key loaded in the agent, or a credential helper. The board never types a password |
 | origin did not answer within 60 seconds | the same, if it waits for a password or a passphrase; otherwise a slow or busy remote, and the next try may pass |
 | origin could not be reached | the network or the server: nothing to do, the board tries again |
-| origin has no branch … | the remote's main branch has another name, or the branch the task started from (`workspace.from`) is gone: `git fetch origin`, then `git remote set-head origin --auto` in your checkout, or push that branch again |
+| origin has no branch … | the remote's main branch has another name: `git fetch origin`, then `git remote set-head origin --auto` in your checkout |
+| Which branch should this land on? | the branch the task started from is gone at origin, and no merge of it was found. Nothing is tried until you name one: `herdr-projects set workspace.from <branch> --task <id>` ([a base that was merged and deleted](how-work-gets-done.md#a-base-that-was-merged-and-deleted)) |
 | git's lock file … stayed in the way | another git command was writing the same ref the whole time, or one that stopped left its `.lock` file behind: if no git command runs in that repo, delete the file it names |
 | origin is not a repository the board can read | `git remote -v` shows where origin points |
 

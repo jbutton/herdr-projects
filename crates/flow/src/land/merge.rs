@@ -107,7 +107,6 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
     let root = folder_of(t.s("id"));
     let tree = sync::tree_of(&t);
     let how = setting_text("merge.method", Some(&t)); // read right before the merge. squash by default
-    if let Some(b) = sync::named_base(&root, &t) { if !onto_named(g, &t, &root, &b)? { return Ok(()); } }
     // Started from a named branch (origin's main too) with no pull request: pushed there at origin (direct.rs), your
     // checkout untouched.
     let direct = sync::pushed_to(&root, &t).filter(|_| !tree.is_empty());
@@ -147,6 +146,8 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         }
     }
     t = g.check()?;
+    // After the sync, which follows a base that was merged and deleted: GitHub may have moved the pull request already.
+    if let Some(b) = sync::named_base(&root, &t) { if !onto_named(g, &t, &root, &b)? { return Ok(()); } }
     if let Some(b) = &direct { return super::direct::land(id, g, &t, &tree, b, &how); }
     if t.b("pr") {
         // By its link, not its number: gh then acts on the pull request's own repo, never on its default (flow/git.rs).

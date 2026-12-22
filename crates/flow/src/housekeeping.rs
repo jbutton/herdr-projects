@@ -19,7 +19,7 @@ use crate::herdr::{cli::{same_socket, socket_exists}, Herdr};
 use crate::json::*;
 use crate::runner::{inline, runner_alive, spawn_claimed, spawn_runner, start_reaped, user_env, detach, JOBS};
 use crate::store::{files::{bin, data_dir, has_tasks, RUNNER_STAGES}, marks::due, old_suggestions::save_old_suggestions, repos::folder_of, retries::waiting_of, settings::lookup::setting, tasks::{get, list, ListOpts, Task}};
-use crate::sync::{fetch_main, known_target, main_branch, remote_base, resyncable, tree_of, via_remote};
+use crate::sync::{base_gone::unanswered, fetch_main, known_target, main_branch, remote_base, resyncable, tree_of, via_remote};
 use std::collections::HashMap;
 
 fn key(s: &str) -> String { sha1_smol::Sha1::from(s).digest().to_string()[..8].to_string() }
@@ -95,6 +95,8 @@ fn resync(tasks: &[Task], socket: &str) {
         // A task that merges by itself is not brought up to date here, with every other one at once: it catches up when
         // its turn to merge comes (finish/line.rs), and so does that only once.
         if setting("merge.by", Some(t)) == json!("itself") && green(t) { continue; }
+        // Asked which branch to use: nothing is tried until you answer, and then at once (sync/base_gone.rs).
+        if t.at("syncBlocked").b("ask") { if !unanswered(&folder_of(t.s("id")), t) { spawn_claimed("sync", t.s("id"), &[]); } continue; }
         let target = known_target(t, &mut known);
         if !target.is_empty() && (target != t.s("syncSeen") || t.b("syncBlocked")) && now() >= t.i("syncRetryAt") { spawn_claimed("sync", t.s("id"), &[]); }
     }
@@ -108,6 +110,7 @@ pub fn fetch_mains() {
     for t in list(ListOpts::default()) {
         if !resyncable(&t) || tree_of(&t).is_empty() || runner_alive(&t) { continue; }
         let root = folder_of(t.s("id"));
+        if unanswered(&root, &t) { continue; }
         let Some(b) = (if via_remote(&root, &t) { Some(main_branch(&root, &t)) } else { remote_base(&root, &t) }) else { continue };
         let k = format!("{}|{b}", root.display());
         let ok = *done.entry(k).or_insert_with(|| fetch_main(&root, &b).is_ok());

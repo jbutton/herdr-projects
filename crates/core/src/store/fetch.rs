@@ -63,6 +63,14 @@ fn login(said: &str) -> bool {
 pub fn unreachable(said: &str) -> bool { network(said) || has(said, &["did not answer within", "does not appear to be a git repository"]) }
 /// Whether git said origin has no such branch.
 pub fn no_such_branch(said: &str) -> bool { has(said, &["couldn't find remote ref"]) }
+/// How the question to you begins when a task's base is gone at origin and it is not known where its work went.
+pub const WHICH: &str = "Which branch should this land on?";
+/// That question: `b` is the task's base, `at` the branch looked for last (`b`, or one `b` was merged into), `why` what
+/// was found of it, `id` the task.
+pub fn which_branch(b: &str, at: &str, why: &str, id: &str) -> String {
+    let gone = if at == b { format!("{b} is gone at origin") } else { format!("{b} was merged into {at}, which is gone at origin too") };
+    format!("{WHICH} {gone}, and {why}. Name one with herdr-projects set workspace.from <branch> --task {id} and the board moves this task's own commits there")
+}
 /// What a fetch that failed means, in plain words, with what to do: the first line of every failure that names it.
 pub fn plain(said: &str, b: &str) -> String { plain_held(said, b, lock_file(said)) }
 /// `plain`, with the lock file found held when git's words did not name it.

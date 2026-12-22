@@ -4,10 +4,12 @@
 //! hears about it only when a real conflict exists. A merge attempt that fails is always rolled back, and the human's
 //! checkout is never touched. For a task that lands in that checkout, main is the checkout's own commit, or that branch
 //! as origin has it under `merge.syncRemote` (remote_base).
+pub mod base_gone;
 pub mod conflict;
 pub mod conflict_log;
 pub mod merge_only;
 pub mod probe;
+pub use base_gone::Moved;
 pub use conflict::{conflict_back, conflict_failure, conflict_message};
 pub use merge_only::merge_only;
 use crate::flow::git::{has_origin, head_of};
@@ -87,7 +89,8 @@ pub fn fetch_main(dir: &Path, b: &str) -> crate::err::Res<()> { fetch::fetch_bra
 /// which a fetch shared with another task does not write). A fetch that lost a race for the ref to another one (an
 /// agent's own, yours) takes what that one wrote. Any other failure says nothing about main: Err says why in plain
 /// words, then what git said.
-fn remote_main(root: &Path, t: &Obj, tree: &Path) -> Result<(String, String), String> {
+/// A branch named at the start that is gone at origin is followed to where it was merged (sync/base_gone.rs).
+fn remote_main(root: &Path, t: &Obj, tree: &Path) -> Result<(String, String, Option<Moved>), Synced> {
     let mut b = main_branch(root, t);
     let mut fetched = fetch_main(tree, &b);
     // Origin's main is not called main and was never named here (no origin/HEAD): asked of origin once.
@@ -95,7 +98,10 @@ fn remote_main(root: &Path, t: &Obj, tree: &Path) -> Result<(String, String), St
         let d = default_branch(root);
         if d != b { b = d; fetched = fetch_main(tree, &b); }
     }
-    fetched_at(tree, &b, fetched).map(|x| (x, b))
+    if fetched.as_ref().is_err_and(|e| fetch::no_such_branch(&e.msg)) && (named_base(root, t).is_some() || by_name(t).is_some()) {
+        return base_gone::follow(root, t, tree, &b).map(|(x, b, m)| (x, b, Some(m)));
+    }
+    fetched_at(tree, &b, fetched).map(|x| (x, b, None)).map_err(|detail| Synced { status: "error", detail, ..Default::default() })
 }
 /// Where `b` stands at origin after its fetch: the remote-tracking ref, never FETCH_HEAD.
 fn fetched_at(tree: &Path, b: &str, fetched: crate::err::Res<()>) -> Result<String, String> {
@@ -107,24 +113,31 @@ fn fetched_at(tree: &Path, b: &str, fetched: crate::err::Res<()>) -> Result<Stri
         (Ok(()), Err(e)) => Err(format!("origin/{b} could not be read after the fetch.\n\nWhat git said:\n{}", e.msg)),
     }
 }
-/// What a sync found: current, merged, conflict, skip or error (and clean, for a test merge), with what it looked at.
+/// What a sync found: current, merged, conflict, skip or error (and clean or gone, for a test merge), with what it
+/// looked at. `moved`: the task's base is gone at origin, and it goes on with another; `hold`: why it cannot go on now,
+/// in its own words; `ask`: that is a question to you, and nothing is tried until you answer (all: sync/base_gone.rs).
 /// `at_origin`: `target` is your checkout's branch as origin has it (`merge.syncRemote`), not your checkout.
 #[derive(Clone, Debug, Default)]
-pub struct Synced { pub status: &'static str, pub target: String, pub seen: String, pub base: String, pub onto: Option<String>, pub adopt: bool, pub at_origin: bool, pub head: String, pub before: String, pub overlap: Option<Vec<String>>, pub files: String, pub restored: bool, pub out: String, pub want: String, pub detail: String }
+pub struct Synced { pub status: &'static str, pub target: String, pub seen: String, pub base: String, pub onto: Option<String>, pub adopt: bool, pub at_origin: bool, pub head: String, pub before: String, pub overlap: Option<Vec<String>>, pub files: String, pub restored: bool, pub out: String, pub want: String, pub detail: String, pub moved: Option<Moved>, pub hold: String, pub ask: Option<Value> }
 /// Fetch main and merge it into the task's branch. Every result that looked at main carries `seen`: where main stood in
 /// the form known_target gives it, for exactly the commit that was merged here.
 pub fn sync_main(t: &Task, tree: &str) -> Synced { look(t, tree, false) }
 /// The same, merged only in memory (sync/probe.rs): nothing in the worktree, the branch or at the remote changes. The
-/// task's own branch is what is test-merged, wherever its worktree stands.
+/// task's own branch is what is test-merged, wherever its worktree stands. "gone": its base was merged and deleted, so
+/// there is nothing to test, and `sync_main` moves it.
 pub fn test_main(t: &Task, tree: &str) -> Synced { look(t, tree, true) }
 fn look(t: &Task, tree: &str, test: bool) -> Synced {
     let root = folder_of(t.s("id"));
     let tree = Path::new(tree);
     let (target, base, onto, adopt);
-    let mut at_origin = false;
+    let (mut at_origin, mut gone) = (false, None);
     if via_remote(&root, t) {
         let b;
-        (target, b) = match remote_main(&root, t, tree) { Ok(x) => x, Err(detail) => return Synced { status: "error", detail, ..Default::default() } };
+        (target, b, gone) = match remote_main(&root, t, tree) { Ok(x) => x, Err(r) => return r };
+        if gone.is_some() {
+            if test { return Synced { status: "gone", ..Default::default() }; }
+            if let Some(hold) = base_gone::not_at_rest(t, tree) { return Synced { status: "error", hold, ..Default::default() }; }
+        }
         base = format!("origin/{b}"); onto = None; adopt = false;
     } else {
         let on = branch_of(&root);
@@ -149,14 +162,25 @@ fn look(t: &Task, tree: &str, test: bool) -> Synced {
     let tip = if test && !t.s("branch").is_empty() { format!("refs/heads/{}", t.s("branch")) } else { "HEAD".into() };
     let before = if test { git_out(tree, &["rev-parse", "--verify", "-q", &tip]).unwrap_or_default() } else { head_of(tree) };
     let r = Synced { target: target.clone(), seen, base, onto, adopt, at_origin, ..Default::default() };
-    if git_out(tree, &["merge-base", "--is-ancestor", &target, &tip]).is_ok() { return Synced { status: "current", head: before, ..r }; }
+    let current = git_out(tree, &["merge-base", "--is-ancestor", &target, &tip]).is_ok();
+    if let Some(mut m) = gone {
+        let r = Synced { before: before.clone(), ..r };
+        let r = if !base_gone::merges(tree, &m, &target) { base_gone::rebase(t, tree, &mut m, r) } else if current { Synced { status: "current", head: before, ..r } } else { merge(tree, r) };
+        return base_gone::settle(&root, t, tree, m, r);
+    }
+    if current { return Synced { status: "current", head: before, ..r }; }
     if test { return probe::test_merge(tree, &tip, Synced { before, ..r }); }
+    merge(tree, Synced { before, ..r })
+}
+/// `r.target` merged into the branch the worktree is on, or rolled back where it conflicts.
+fn merge(tree: &Path, r: Synced) -> Synced {
+    let (target, before) = (r.target.clone(), r.before.clone());
     if let Err(e) = git_out(tree, &["merge", "--no-edit", &target]) {
         let files = git_out(tree, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
         // Rolled back means: no merge is in progress any more and the branch is where it was.
         let _ = git_out(tree, &["merge", "--abort"]);
         let restored = head_of(tree) == before && git_out(tree, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_err();
-        return Synced { status: "conflict", files, restored, before, out: e.msg, ..r };
+        return Synced { status: "conflict", files, restored, out: e.msg, ..r };
     }
     let head = head_of(tree);
     // What the update changed here, against what the task itself changed. Unknown counts as overlapping.
@@ -164,13 +188,14 @@ fn look(t: &Task, tree: &str, test: bool) -> Synced {
         let theirs: std::collections::HashSet<String> = lines(&git_out(tree, &["diff", "--name-only", "--no-renames", &before, &head])?).into_iter().collect();
         Ok(lines(&git_out(tree, &["diff", "--name-only", "--no-renames", &format!("{target}...{before}")])?).into_iter().filter(|f| theirs.contains(f)).collect())
     })().ok();
-    Synced { status: "merged", before, head, overlap, ..r }
+    Synced { status: "merged", head, overlap, ..r }
 }
 fn retry_ms() -> i64 { std::env::var("HERDR_PROJECTS_SYNC_RETRY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(60000) }
 pub fn skip_why(r: &Synced) -> String { format!("your checkout is on {}, not on {}, the branch this task lands on", r.onto.as_deref().filter(|s| !s.is_empty()).unwrap_or("no branch"), r.want) }
 /// Why work that was checked is not up to date with where it lands, so it cannot be approved yet: empty when it is.
 /// Main that could not be fetched is said in plain words; the board tries again by itself.
 pub fn held_why(r: &Synced) -> String {
+    if !r.hold.is_empty() { return r.hold.clone(); }
     match r.status {
         "skip" => skip_why(r),
         "error" => {
@@ -196,15 +221,22 @@ pub fn held_for_now(t: &Obj) -> bool {
 /// What a task held as "behind main" keeps: why, in plain words, since when, and what git itself said, for its details.
 pub fn blocked(why: &str, r: Option<&Synced>) -> Value {
     let detail = r.filter(|r| r.status == "error").map(|r| r.detail.clone()).unwrap_or_default();
-    json!({ "why": why, "at": crate::clock::now(), "detail": if detail.is_empty() { Value::Null } else { json!(detail) } })
+    let mut b = json!({ "why": why, "at": crate::clock::now(), "detail": if detail.is_empty() { Value::Null } else { json!(detail) } });
+    if let Some(a) = r.and_then(|r| r.ask.clone()) { b["ask"] = a; }
+    b
 }
-pub fn behind_msg(why: &str) -> String { format!("Behind main, and not up to date yet: {why}. The board keeps trying; it cannot be approved until then") }
+pub fn behind_msg(why: &str) -> String { if why.starts_with(fetch::WHICH) { return why.into(); } format!("Behind main, and not up to date yet: {why}. The board keeps trying; it cannot be approved until then") }
+/// Why a held task (`held`, its `syncBlocked`) cannot be approved: `lead` and the reason, or the question it waits on.
+pub fn not_approvable(held: &Value, lead: &str) -> String {
+    if held.b("ask") { format!("{}.", held.s("why")) } else { format!("{lead}: {}. The board keeps trying to bring it up to date.", held.s("why")) }
+}
 /// What a task remembers of a sync that was tried: where main stood for the commit that was really merged. Only a
 /// sync that really looked counts as seen; one that could not read main or was not tried marks only when to try again.
 pub fn seen_patch(t: &Obj, r: Option<&Synced>) -> Obj {
     let Some(r) = r.filter(|r| r.status != "error" && r.status != "skip") else { return obj(json!({ "syncRetryAt": crate::clock::now() + retry_ms() })) };
     let mut p = obj(json!({ "syncSeen": r.seen, "syncRetryAt": 0, "syncBlocked": null }));
     if !r.target.is_empty() && (r.status == "current" || r.status == "merged") { p.put("syncedTo", r.target.clone()); p.put("syncRepairs", 0); }
+    base_gone::patch(t, r, &mut p);
     if let Some(o) = &r.onto { if !o.is_empty() && (!t.b("syncBranch") || r.adopt) { p.put("syncBranch", o.clone()); } }
     p
 }
