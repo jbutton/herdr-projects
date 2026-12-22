@@ -6,7 +6,7 @@ use crate::clock::now;
 use crate::finish::shared::approval_message;
 use crate::flow::{git::{board_comment, drop_remote_branch, gh, gh_user, remote_head, CHECK_BAD, CHECK_GOOD}, sidebar::tell_sidebar, spaces::tidy_mark};
 use crate::json::*;
-use crate::land::{checks, readable};
+use crate::land::{checks, counted::counted, readable};
 use crate::runner::{runner_alive, spawn_runner};
 use crate::store::{failures::failure_patch, repos::{folder_of, git_out}, settings::lookup::setting, tasks::{get, list, update_wait, Change, ListOpts, Task}};
 
@@ -17,8 +17,8 @@ pub fn poll_prs() {
     for first in list(ListOpts::default()) {
         if !first.b("pr") || first.b("prMerged") || runner_alive(&first) || (first.s("stage") == "working" && !first.b("autoMerge")) || needs_login(&first) { continue; }
         // Its checks as the token can read them (land/readable.rs): a fine-grained token cannot read GitHub's list.
-        match readable::pr_view(&folder_of(first.s("id")), first.s("pr"), "state,reviewDecision,author,comments,reviews,headRefOid,mergeCommit") {
-            Ok(r) => poll_one(first.s("id"), first.s("pr"), &r.view, r.via()),
+        match readable::pr_view(&folder_of(first.s("id")), first.s("pr"), "state,reviewDecision,author,comments,reviews,headRefOid,baseRefName,mergeCommit") {
+            Ok(r) => poll_one(first.s("id"), first.s("pr"), &r),
             Err(said) => unread(first.s("id"), &said),
         }
     }
@@ -39,7 +39,8 @@ fn unread(id: &str, said: &str) {
 #[derive(PartialEq)]
 enum Then { Nothing, Merged, Closed, Unreviewed, Land, Wake }
 
-fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
+fn poll_one(id: &str, pr: &str, read: &readable::Read) {
+    let (j, via) = (&read.view, read.via());
     let root = folder_of(id);
     let mut then = Then::Nothing;
     // What was merged is the pull request's head, not whatever the local branch holds by now: a commit made here since
@@ -54,7 +55,9 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
     let mine = was.as_ref().map(|w| if w.at("mergeIntent").b("verifiedHead") { w.at("mergeIntent").t("verifiedHead") } else { w.t("prHead") }).unwrap_or_default();
     let head = j.t("headRefOid");
     let late_for = if was.as_ref().map(|w| w.b("autoMerge")).unwrap_or(false) && !mine.is_empty() && !head.is_empty() && head != mine && remote_head(&root, was.as_ref().unwrap().s("branch")) == mine { mine.clone() } else { String::new() };
-    let checks: Vec<Value> = j.arr("statusCheckRollup").to_vec();
+    // With `merge.checks` at `required`, only the required ones (land/counted.rs).
+    let Some(counts) = was.as_ref().map(|w| counted(w, &root, read)) else { return };
+    let checks = &counts.checks;
     // With `merge.checks` at `none` a failed check on GitHub blocks nothing (land/checks.rs).
     let ignored = was.as_ref().map(|w| !checks::looked_at(w)).unwrap_or(false);
     let bad: Vec<Value> = if ignored { vec![] } else { checks.iter().filter(|c| CHECK_BAD.contains(&checks::word(c).as_str())).cloned().collect() };
@@ -84,7 +87,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
             return Ok(Change::Write);
         }
         if j.s("state") != "OPEN" || (t.s("stage") == "working" && !t.b("autoMerge")) || needs_login(t) { return Ok(Change::Keep); }
-        if !checks.is_empty() { t.put("prChecksSeen", true); } // this pull request has checks: a later empty list is not "none"
+        if !read.listed().is_empty() { t.put("prChecksSeen", true); } // this pull request has checks: a later empty list is not "none"
         // A remembered merge is for the commit that was reviewed. The pull request has moved on (someone pushed to it):
         // the approval is withdrawn, and nothing merges until that has been checked and reviewed here.
         let reviewed = if t.at("mergeIntent").b("verifiedHead") { t.at("mergeIntent").t("verifiedHead") } else { t.t("prHead") };
@@ -126,7 +129,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
         // longer than `check.timeout`. The land step looks again and decides.
         if t.b("autoMerge") && t.b("checksWait") {
             // An empty list is not a pass: they have not started yet, or went from the list (checks::none_listed).
-            let gone = checks::missing(t, &head, via, &checks);
+            let gone = counts.gone(t, &head, via);
             // Nothing listed, with workflows waited for: the land step looks again once one that may not run has had its
             // while to start (land/expected.rs).
             let maybe_over = !strings(t.at("checksWait").at("flows")).is_empty() && crate::land::expected::waited_past(t, &head, crate::land::expected::MAYBE_MS);
@@ -138,7 +141,7 @@ fn poll_one(id: &str, pr: &str, j: &Value, via: &str) {
                 let was = if t.at("checksWait").s("via") == via { strings(t.at("checksWait").at("seen")) } else { vec![] };
                 let seen = checks::unique(was.into_iter().chain(checks.iter().map(checks::name)));
                 t.obj_mut("checksWait").put("names", json!(names)); t.obj_mut("checksWait").put("seen", json!(seen)); t.obj_mut("checksWait").put("via", via);
-                let msg = checks::waiting_words(&checks, &names, &strings(t.at("checksWait").at("flows"))); // the workflows not through, by name
+                let msg = checks::waiting_words(checks, &names, &strings(t.at("checksWait").at("flows"))); // the workflows not through, by name
                 t.put("msg", msg);
             }
             return Ok(Change::Write);

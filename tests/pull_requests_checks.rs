@@ -13,6 +13,7 @@ use sw::store::settings::{change::set_value, lookup::Scope};
 use sw::store::tasks::{update, Change};
 mod disabled_workflow;
 mod newest_run;
+mod required_only;
 
 pub fn pr_world(more: Value) -> World {
     let mut s = json!({ "review.when": "never" });
@@ -197,7 +198,7 @@ fn every_failing_check_has_the_end_of_its_log_sent_not_only_the_first_three() {
 fn rerun(conclusion: &str, url: &str, from: u8, to: u8) -> Value {
     json!({ "__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": conclusion, "workflowName": "CI", "detailsUrl": url, "startedAt": format!("2026-10-28T10:{from:02}:00Z"), "completedAt": format!("2026-10-28T10:{to:02}:00Z") })
 }
-fn rollup_of(head: &str, checks: Value) -> Value { json!({ "state": "OPEN", "headRefOid": head, "statusCheckRollup": checks, "comments": [], "reviews": [], "author": { "login": "me" } }) }
+pub fn rollup_of(head: &str, checks: Value) -> Value { json!({ "state": "OPEN", "headRefOid": head, "statusCheckRollup": checks, "comments": [], "reviews": [], "author": { "login": "me" } }) }
 
 #[test]
 fn a_check_run_again_is_judged_by_its_newest_run_and_another_jobs_failure_in_the_same_attempt_still_counts() {

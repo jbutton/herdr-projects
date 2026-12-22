@@ -10,7 +10,7 @@ use sw::json::*;
 /// `dequeuePullRequest` takes it out, which `dequeueFail` refuses with these words; `pr view --json` has no such field
 /// and refuses it, as gh does), `view` (what `pr view` gives), `late: { head, times }` (the first
 /// `times` looks at the pull request still name `head`, the commit before a push), `log` (what `run view --log-failed`
-/// prints of a failed job), `base` and `baseFail` (the checks of the branch it merges into, asked through `api`), `required` (the checks it requires), `runs` (a commit's workflow runs), `others`
+/// prints of a failed job), `base` and `baseFail` (the checks of the branch it merges into, asked through `api`), `required` (the checks it requires) or `requiredFail` (GitHub does not give its rulesets), `runs` (a commit's workflow runs), `others`
 /// (how many of the repo's last pull requests had checks). A fine-grained token: `noChecks` (GitHub refuses it the
 /// checks list, GraphQL's `statusCheckRollup` and the check-runs API, as it does a token with no Checks permission),
 /// `jobs` (each run's jobs), `statuses` (the commit's statuses), `actionsFail` (it may not read Actions either).
@@ -131,7 +131,8 @@ impl FakeGh {
             },
             // The pull request's commit's statuses: `statuses: [[context, state, url], …]`.
             ("api", p) if p.contains("/status") && a.iter().any(|s| s.contains(".statuses[]")) => ok(&rows(c.at("statuses"))),
-            // The checks the branch it merges into requires: `required: [names]`.
+            // The checks the branch it merges into requires: `required: [names]`, or `requiredFail`.
+            ("api", p) if p.contains("/rules/branches/") && c.b("requiredFail") => fail("HTTP 502"),
             ("api", p) if p.contains("/branches/") => ok(&strings(c.at("required")).join("\n")),
             ("api", p) if p.starts_with("repos/") => if c.b("baseFail") { fail("HTTP 403") } else { let k = p.rsplit('/').next().unwrap_or(""); ok(&c.at("base").i(k).to_string()) },
             // How many of the repo's last pull requests had checks: `others`.

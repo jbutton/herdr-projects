@@ -312,7 +312,8 @@ fine: the task's line says what was closed (`Merged into main. Closed #2203, #22
 ### GitHub's checks must pass first
 
 With `merge.checks: github`, a pull request merges only once its checks on GitHub pass, by itself or on your yes, in
-every repo the board merges in. `merge.checks: none` does not look at GitHub's checks.
+every repo the board merges in. `merge.checks: required` waits only for
+[the checks the branch requires](#only-the-required-checks), and `merge.checks: none` does not look at GitHub's checks.
 
 | GitHub's checks are | The board |
 |---|---|
@@ -363,6 +364,20 @@ Each check is counted once, a workflow for its jobs until GitHub lists them. `de
   yes.
 - All of these wait at most `check.timeout`, then for you, with the reason. A repo with no checks at all merges with none
   listed.
+
+### Only the required checks
+
+With `merge.checks: required`, only the checks that the target branch requires (its protection or rulesets on GitHub)
+are waited for, and only those can stop the merge. Use it where a slow optional check would hold every merge.
+
+- An optional check that still runs is not waited for. One that failed stops nothing and does not wake the agent.
+- A required check that is not listed yet is waited for, at most `check.timeout`. One that failed goes back to the agent
+  as above.
+- A workflow is not waited for as a whole, only the required jobs in it.
+- The row counts the required checks only: `Waiting for GitHub checks · 0 of 1 passed`.
+- **Where nothing is required, or GitHub does not say what is, it acts like `github`**: every check counts.
+- With a fine-grained token, a required check that is not found may be a job still to come. So what still runs is waited
+  for until it is found, or until everything is through; then the task names it as not read.
 
 ### A fine-grained GitHub token is enough
 

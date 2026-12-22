@@ -80,16 +80,18 @@ pub fn flows_state(t: &Obj, root: &Path, base: &str, head: &str) -> Flows {
 }
 /// The checks the branch it merges into requires before anything merges into it: its protection's and its rulesets'.
 /// Asked of GitHub; where it cannot say, nothing is added here.
-pub fn required(root: &Path, base: &str) -> Vec<String> {
-    if base.is_empty() { return vec![]; }
-    let mut out: Vec<String> = vec![];
+pub fn required(root: &Path, base: &str) -> Vec<String> { required_said(root, base).0 }
+/// The same, and whether GitHub answered for both: only then is a check not named here known to be optional.
+pub fn required_said(root: &Path, base: &str) -> (Vec<String>, bool) {
+    if base.is_empty() { return (vec![], false); }
+    let (mut out, mut said): (Vec<String>, bool) = (vec![], true);
     for (path, jq) in [(format!("repos/{{owner}}/{{repo}}/branches/{base}"), ".protection.required_status_checks.contexts[]?"),
         (format!("repos/{{owner}}/{{repo}}/rules/branches/{base}"), ".[] | select(.type == \"required_status_checks\") | .parameters.required_status_checks[].context")] {
         let r = gh(&["api", &path, "--jq", jq], root, 30000);
-        if r.status != 0 { continue; }
+        if r.status != 0 { said = false; continue; }
         for l in r.stdout.lines().map(str::trim).filter(|l| !l.is_empty()) { if !out.iter().any(|o| o == l) { out.push(l.to_string()); } }
     }
-    out
+    (out, said)
 }
 /// With nothing listed: an outside CI (one not of GitHub Actions, which flows_state decides exactly) that reports on
 /// the newest commit of the branch it merges into, or on one of the repo's last pull requests. A question GitHub cannot

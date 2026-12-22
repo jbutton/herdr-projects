@@ -11,6 +11,7 @@ pub mod cleanup;
 pub mod cleanup_ends;
 pub mod cleanup_submodules;
 pub mod closes;
+pub mod counted;
 pub mod direct;
 pub mod expected;
 pub mod in_repo;
