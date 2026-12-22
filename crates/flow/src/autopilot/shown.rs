@@ -1,7 +1,7 @@
 //! A coordinator's autopilot as it is shown, in the same words on its row, in its panel, on the command line and to
 //! another machine: nothing while it is off. On, its state word (shown first wins: `needs you`, `could not start`,
-//! `working`, `asleep`, `at its limit`, `on`), its line (`autopilot on · every 1h + events · last HSW-92 · next in
-//! 40m`), its row's status line, as a task's (`Autopilot · next check-in in 12m · 3 of 20 today`, `Working on HSW-92`,
+//! `working`, `no wakes left today` (spent.rs), `asleep`, `at its limit`, `on`), its line (`autopilot on · every 1h +
+//! events · last HSW-92 · next in 40m`), its row's status line, as a task's (`Autopilot · next check-in in 12m · 3 of 20 today`, `Working on HSW-92`,
 //! `Autopilot idle: last 3 wakes added nothing · …`, `Autopilot stalled: no check-in for 3h · …`),
 //! its goal, today's counts, its settings in plain words (`*` on this time's: `May touch` says whether it answers the
 //! questions of your tasks and sends back one that passed review) and its last wakes.
@@ -25,6 +25,7 @@ pub fn state_word(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> &'static str {
     if ap.b("needsYou") || words(co, "coordinator.access") == "ask" { return "needs you"; }
     if !ap.s("couldNot").is_empty() { return "could not start"; }
     if ap.at("wake").b("typedAt") { return "working"; }
+    if super::spent::none_left(co, ap, now) { return super::spent::NONE_LEFT; }
     if !awake(&words(co, "autopilot.hours"), now) { return "asleep"; }
     if !room(co, ap, board, now) && needing(ap, board, words(co, "autopilot.approve") == "yes").is_empty() { return "at its limit"; }
     "on"
@@ -34,9 +35,10 @@ pub fn triggers(co: &Co) -> String {
     let (every, when) = (words(co, "autopilot.every"), words(co, "autopilot.when"));
     match (every != "none", when != "none") { (true, true) => format!("every {every} + events"), (true, false) => format!("every {every}"), (false, true) => "events".into(), _ => "no timer, no events".into() }
 }
-/// When it next wakes, in words: "next in 40m", "waits for its hours", "" (nothing to say). Idle, its timer's gap is
-/// the backed-off one (idle.rs).
+/// When it next wakes, in words: "next in 40m", "next can come from 00:00" (none left today), "waits for its
+/// hours", "" (nothing to say). Idle, its timer's gap is the backed-off one (idle.rs).
 pub fn next_words(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> String {
+    if super::spent::none_left(co, ap, now) { return super::spent::next(co, ap, now); }
     if !awake(&words(co, "autopilot.hours"), now) { return "waits for its hours".into(); }
     let ended = ap.i("endAt").max(ap.i("since"));
     let gap = super::tick::gap_from(ap) + ms(&words(co, "autopilot.gap"));
@@ -70,6 +72,7 @@ pub fn status(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> String {
         "needs you" => "Needs you · its last check-ins went unanswered".into(),
         "could not start" => join(vec!["Could not start".into(), ap.t("couldNot")]),
         "working" => join(vec!["Checking in".into(), super::wake::why_words(ap.at("wake").arr("reasons"))]),
+        super::spent::NONE_LEFT => join(vec!["Autopilot".into(), st.into(), super::spent::line(co, ap, now)]),
         _ if !busy.is_empty() => join(vec![format!("Working on {}", if busy.len() > 2 { format!("{}, {} and {} more", busy[0], busy[1], busy.len() - 2) } else { busy.join(" and ") }), day]),
         "asleep" => join(vec!["Autopilot".into(), format!("asleep outside {}", words(co, "autopilot.hours")), day]),
         "at its limit" => join(vec!["Autopilot".into(), "at today's limit".into(), day]),
@@ -116,7 +119,7 @@ pub fn view(co: &Co, now: i64) -> Value {
     let board = board_tasks();
     let wakes: Vec<Value> = ap.arr("wakes").iter().rev().cloned().collect();
     json!({ "on": true, "state": state_word(co, &ap, &board, now), "line": line_of(co, &ap, &board, now), "goal": words(co, "autopilot.goal"),
-        "today": today(co, &ap, &board, now).say(), "couldNot": ap.at("couldNot"), "next": next_words(co, &ap, &board, now), "last": last_added(&ap),
+        "today": today(co, &ap, &board, now).say(), "wakesToday": super::spent::used(co, &ap, now), "couldNot": ap.at("couldNot"), "next": next_words(co, &ap, &board, now), "last": last_added(&ap),
         "lastId": last_id(&ap), "status": status(co, &ap, &board, now), "added": added_words(co, &ap, &board, now),
         "settings": settings_of(co).into_iter().map(|(l, v, o)| json!({ "label": l, "value": v, "once": o })).collect::<Vec<_>>(), "wakes": wakes })
 }

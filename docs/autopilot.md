@@ -80,6 +80,7 @@ herdr-projects autopilot off [--machine | --project <repo> | --all]
     | `Needs you · …` | it stopped waking (below), with why |
     | `Could not start · <why>` | its program could not be started |
     | `Checking in · HSW-84 finished` | a wake's turn is under way, with why it woke |
+    | `Autopilot · no wakes left today · next can come from 00:00 · waiting: HSW-84 finished` | today's wakes are used ([below](#when-todays-wakes-are-used)) |
     | `Working on HSW-92 · 3 of 20 today` | one of its tasks is under way (and today's adds of `tasksPerDay`) |
     | `Autopilot · asleep outside mon-fri 09:00-18:00 · 3 of 20 today` | outside its hours |
     | `Autopilot · at today's limit · 5 of 5 today` | no room for more tasks |
@@ -98,6 +99,7 @@ herdr-projects autopilot off [--machine | --project <repo> | --all]
   | `needs you` | it stopped waking: its wakes went unanswered, or `coordinator.access` is `ask` |
   | `could not start` | its program could not be started, with why |
   | `working` | a wake's turn is under way |
+  | `no wakes left today` | `autopilot.wakesPerDay` are used: `next can come from 00:00` where `next in` goes |
   | `asleep` | outside its hours: `waits for its hours` where `next in` goes |
   | `at its limit` | no room for more tasks, and none of its tasks needs looking after |
   | `on` | waiting for its next reason to wake |
@@ -168,6 +170,18 @@ turn of yours has a question and no review's end waits to be told. The reasons a
 ends. A reason that is only the timer is dropped if the look then finds nothing new. A turn typed into its tab only
 holds wakes back for the gap: the timer goes on, and the look still finds what changed before that turn.
 
+### When today's wakes are used
+
+Once `autopilot.wakesPerDay` wakes went in today, none goes in before the next day, and nothing that finishes until then
+is told to it. Its row says so, also while one of its tasks is under way, with when the next can come and what waits:
+`Autopilot · no wakes left today · next can come from 00:00 · waiting: HSW-84 finished`. The time is the start of the
+next day on this machine, or of its next awake hours (`from Mon 09:00`). Its pane in
+[Herdr's sidebar](sidebar.md) says the same while it is at rest. The first wake of the new day names every reason that
+waited. A higher `autopilot.wakesPerDay` counts at once.
+
+`herdr-projects autopilot show` counts them on any day, `Wakes: 6 of 24 used today`, and once they are used lists what
+waits: `Waiting for the next wake: HSW-84 finished`.
+
 **You come first.** At most one wake waits in its queue. When a message of yours is queued, a wake not yet typed in is
 taken out again, and its reasons wait. Only the wake of turning on skips the gap after your turn.
 
@@ -203,8 +217,8 @@ Autopilot: HSW-84 finished, HSW-88 has a question
 | `added`: a task was added by someone else | `HSW-84 was added` |
 
 No goal, no limits and no counts: **its rules say to read its autopilot first in every wake**, as it stands now, with
-`herdr-projects autopilot show` (`--machine`, `--project <repo>`): its state, goal, today's counts, its tasks under way
-and those that need looking after, the tasks it added in your turns that have a question or whose review ended, under
+`herdr-projects autopilot show` (`--machine`, `--project <repo>`): its state, goal, today's counts, its wakes used today, its tasks under
+way and those that need looking after, the tasks it added in your turns that have a question or whose review ended, under
 `autopilot.answerYours yes` your tasks that wait with a question, and its settings in plain words (what it may set and
 touch, whether it may say yes or add releases). So a change between wakes is always picked up, and nothing is repeated
 in the chat.

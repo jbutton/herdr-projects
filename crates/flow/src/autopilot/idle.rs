@@ -6,7 +6,6 @@
 //! twice `autopilot.every` (backed off too: then it also says why the timer waits longer).
 use super::care::under_way_count;
 use super::limits::room;
-use super::record::{count, day_of};
 use crate::coordinator::co::Co;
 use crate::json::*;
 use crate::shown::words::age;
@@ -37,8 +36,7 @@ pub fn noted(ap: &mut Obj, snap: &str, wake: bool) {
 fn last_ran(ap: &Obj) -> i64 { [ap.i("endAt"), ap.i("since"), ap.at("wake").i("typedAt")].into_iter().max().unwrap_or(0) }
 /// Stalled: idle with room, wakes left today, and no wake for more than twice `autopilot.every`, backed off or not.
 pub fn stalled(co: &Co, ap: &Obj, board: &[Obj], now: i64, every: i64) -> bool {
-    let woke = if ap.s("day") == day_of(now) { ap.i("woke") } else { 0 };
-    every > 0 && !ap.at("wake").b("typedAt") && woke < count(co, "autopilot.wakesPerDay") && idle(co, ap, board, now) && now - last_ran(ap) > 2 * every
+    every > 0 && !ap.at("wake").b("typedAt") && !super::spent::none_left(co, ap, now) && idle(co, ap, board, now) && now - last_ran(ap) > 2 * every
 }
 /// What its row says of it, after `Autopilot`: `stalled: no check-in for 3h`, `idle: last 3 wakes added nothing`, both
 /// (`stalled: no check-in for 3h, last 4 wakes added nothing`), or "" (it is busy, or waking as it should).

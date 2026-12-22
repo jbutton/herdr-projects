@@ -30,8 +30,8 @@ fn line(co: &Co) -> (Value, String) {
     (Value::Object(j), said)
 }
 /// One coordinator's autopilot whole, as it stands now: its state, goal, today's counts, its tasks under way and
-/// those that need looking after, the questions of your tasks it may answer, and its settings in plain words. A wake
-/// says only why it woke: this is the rest.
+/// those that need looking after, the questions of your tasks it may answer, what waits once today's wakes are used, and
+/// its settings in plain words. A wake says only why it woke: this is the rest.
 fn show(co: &Co) -> (Value, String) {
     let (v, _) = line(co);
     if !v.b("on") { return (v, format!("{}: autopilot off.", co.name())); }
@@ -58,7 +58,9 @@ fn show(co: &Co) -> (Value, String) {
     let said_of = |l: Vec<(String, String)>| l.into_iter().map(|(id, w)| format!("{} ({w})", tag(&id))).collect::<Vec<_>>().join(", ");
     if !ended.is_empty() { said.push(format!("Review ended, added in the human's turn (read it and tell the human; not yours to act on): {}", said_of(ended))); }
     if !sendable.is_empty() { said.push(format!("Review passed, added in the human's turn (autopilot.answerYours yes: yours to send back to work with describe and tell once you decided it must change, never to approve; re-read each first, then tell the human in one line what you sent): {}", said_of(sendable))); }
-    said.extend(super::shown::settings_of(co).into_iter().map(|(l, x, _)| format!("{l}: {x}")));
+    if super::spent::none_left(co, &ap, now()) && !ap.arr("pending").is_empty() { said.push(format!("Waiting for the next wake: {}", super::wake::why_words(ap.arr("pending")))); }
+    // Today's wakes stand with what wakes it: "Wakes: 6 of 24 used today · every 1h · on done stuck".
+    said.extend(super::shown::settings_of(co).into_iter().map(|(l, x, _)| if l == "Wakes" { format!("{l}: {} · {x}", v.s("wakesToday")) } else { format!("{l}: {x}") }));
     (v, said.join("\n"))
 }
 pub fn autopilot_command(pos: &[String], flags: &Obj) -> Res<(Value, String)> {
