@@ -4,6 +4,7 @@
 //! quoted as written, with the proof it ran. It chooses nothing: the human does.
 use crate::board_rule::{own_files, TOLD};
 use crate::err::Res;
+use crate::finish::in_full;
 use crate::json::*;
 use crate::store::settings::lookup::setting_text;
 use std::path::Path;
@@ -17,10 +18,9 @@ pub fn rules_section(t: &Obj, of: &str) -> String {
     format!("The repo's rules for the reviewer (reviewer.instructions; where two disagree, the later one wins). Check {of} against them too, and quote the rule you mean exactly as it is written here:\n{words}")
 }
 pub fn brief(t: &Obj, dir: &Path) -> String {
-    let desc: String = t.s("description").chars().take(3000).collect();
     let ask = t.at("ask");
     let listed = ask.arr("options").iter().map(|o| format!("- {} {}", o.s("mark"), o.s("text"))).collect::<Vec<_>>().join("\n");
-    let said: String = ask.s("said").trim().chars().take(4000).collect();
+    let said = in_full::given(dir, "last-message.md", ask.s("said").trim(), 4000);
     let report = t.at("report").t("file");
     let rules = rules_section(t, "every option");
     [
@@ -28,7 +28,7 @@ pub fn brief(t: &Obj, dir: &Path) -> String {
         "You are in the folder the work is done in, with all your tools, where nothing can be written: read the code and the files the rules speak of, and run what shows a rule kept or broken (a search, a test that writes nothing). Change, commit, push or merge nothing.".into(),
         format!("Do nothing to the work board unless a human explicitly told you to. {TOLD} {}", own_files()),
         if rules.is_empty() { "The repo gives you no rules of its own (reviewer.instructions is none): check the options against the task and what it was told since.".into() } else { rules },
-        format!("Task: {}", t.s("title")), if desc.is_empty() { String::new() } else { format!("Details:\n{desc}") }, crate::finish::told_later::later(t),
+        format!("Task: {}", t.s("title")), in_full::details(dir, t.s("description")), crate::finish::told_later::later(t, dir),
         format!("The question, as the agent asked it:\n{}", ask.s("msg")),
         format!("Its options:\n{listed}"),
         if said.is_empty() { String::new() } else { format!("The agent's report (its last message before it stopped):\n{said}") },

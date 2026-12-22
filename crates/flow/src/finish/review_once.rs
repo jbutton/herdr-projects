@@ -211,6 +211,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
     if !matches!(plan, Some(Plan { own: Some(_), .. })) { gate::stamp(&mut rv, ch.s("review.mustFix")); }
     rv.put("by", by.clone()); // who reviewed: the task's history keeps it
     if plan.is_some() { let _ = std::fs::remove_dir_all(&dir); rv.del("listed"); return Ok(Reviewed { review: Some(rv), by, ..Default::default() }); }
+    let _ = std::fs::remove_dir_all(super::in_full::folder(&dir)); // what it was told is no evidence
     // Move the folder to the task's artifacts and publish the evidence page.
     let art = artifacts_dir(id);
     if let Ok(rd) = std::fs::read_dir(&art) { for e in rd.flatten() { let n = e.file_name().to_string_lossy().into_owned(); if n != crate::research::REPORT && n != crate::plan::PLAN { let _ = std::fs::remove_dir_all(e.path()); let _ = std::fs::remove_file(e.path()); } } }

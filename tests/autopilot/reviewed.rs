@@ -2,7 +2,7 @@
 //! of a verdict (`review timed out`) and one that passed while autopilot may not give the yes (`passed review, waits
 //! for your word`), for its own tasks and for one it added in a turn of the human's (news only: no new rights). Each
 //! review wakes once; only a new review round wakes again. A review that passes is a scripted reviewer's; one that
-//! times out is saved as the board saves it (its waits are on the real clock: tests/review_timeout.rs).
+//! times out is saved as the board saves it (its waits are on the real clock: tests/review/timeout.rs).
 use crate::common;
 use common::pilot::*;
 use common::*;

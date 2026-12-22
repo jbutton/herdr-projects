@@ -44,6 +44,9 @@ and change nothing. It is told:
 - the question as the agent asked it, its options one by one, and the agent's last message before it stopped;
 - the agent's report, when it saved one.
 
+What is too long for its brief is whole in a file the brief names
+([how work gets done](how-work-gets-done.md#the-finish-line)).
+
 For each option it says which rules the option keeps and which it breaks, quoting each rule as it is written, with its
 proof: what it read or ran that shows it.
 

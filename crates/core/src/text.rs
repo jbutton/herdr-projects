@@ -32,6 +32,10 @@ pub fn cut(s: &str, max: usize) -> String {
     if max == 0 { return String::new(); }
     format!("{}…", head(s, max - 1))
 }
+/// The first `most` characters of a text, however wide, and ` …` where that is not all of it.
+pub fn start(s: &str, most: usize) -> String {
+    match s.char_indices().nth(most) { Some((at, _)) => format!("{} …", &s[..at]), None => s.to_string() }
+}
 /// The end of a text that takes at most `max` cells.
 pub fn tail(s: &str, max: usize) -> &str {
     let mut w = 0;

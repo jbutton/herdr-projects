@@ -224,3 +224,8 @@ each. This copy makes no version tags yet, so the list is one section.
   (`⏳ ABC-7 starts 14:25 · 5B re-review`), soonest first, and each space cut to one line. Switching rewrites only the
   board's own block of Herdr's config; unset, the sidebar is as before. ([#69](https://github.com/jbutton/herdr-projects/pull/69),
   [the agents view](docs/sidebar.md#the-agents-view))
+- The reviewer gets all of what was asked: a description, a summary by the agent or later instructions too long for its
+  brief are whole in a file of the review's folder, which the brief names, saying that it must be read and that the part
+  shown is not everything. Before, they were cut without a word. The same for a plan's review, the look at a question's
+  options and the comparison of attempts. ([#70](https://github.com/jbutton/herdr-projects/pull/70),
+  [how work gets done](docs/how-work-gets-done.md#the-finish-line))
