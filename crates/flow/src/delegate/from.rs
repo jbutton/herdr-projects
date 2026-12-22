@@ -11,12 +11,12 @@ use crate::runner::Guard;
 use crate::store::failures::failure_patch;
 use crate::store::fetch;
 use crate::store::files::dir_of;
+use crate::store::git_remote::remote_git;
 use crate::store::repos::git_out;
 use crate::store::settings::from::named;
 use crate::store::settings::lookup::setting_text;
 use crate::sync::default_branch;
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// How long a start waits for origin, all told: finding its main branch, another fetch of the repo, the fetch itself
@@ -26,11 +26,6 @@ fn budget_words() -> String { let ms = budget_ms(); if ms >= 1000 { format!("{} 
 /// The moment a start stops waiting for origin, and what is left of its time.
 fn deadline() -> Instant { Instant::now() + Duration::from_millis(budget_ms()) }
 fn left(until: Instant) -> u64 { until.saturating_duration_since(Instant::now()).as_millis() as u64 }
-fn quiet_git(root: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new("git");
-    c.args(args).current_dir(root).env("GIT_TERMINAL_PROMPT", "0").env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes").stdin(Stdio::null());
-    c
-}
 /// Fetch branch `b` of origin into `origin/<b>` for a start, done by `until`. One fetch at a time in a repo (every
 /// worktree of it writes the same remote-tracking refs): another one is waited for only that long too. Err: what git
 /// said.
@@ -40,7 +35,7 @@ fn fetch_now(root: &Path, b: &str, until: Instant) -> Result<(), String> {
     let ran = fetch::with_repo_lock_for(root, left(until) as i64, || {
         let ms = left(until);
         if ms == 0 { return Ok(Err(late())); }
-        Ok(quiet_git(root, &["fetch", "--no-tags", "origin", &spec]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())
+        Ok(remote_git(root, &["fetch", "--no-tags", "origin", &spec], &[]).spawn().map_err(|e| e.to_string())
             .and_then(|c| crate::herdr::cli::wait_with_timeout(c, ms).map_err(|e| if e.code == "timeout" { late() } else { e.message })))
     }).unwrap_or_else(|e| Err(if e.kind == Kind::Busy { format!("another fetch of this repo was still running after the {} a start waits for origin", budget_words()) } else { e.msg }));
     match ran { Ok(r) if r.status == 0 => Ok(()), Ok(r) => Err(r.stderr.trim().to_string()), Err(e) => Err(e) }

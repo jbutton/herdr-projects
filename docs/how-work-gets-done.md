@@ -395,6 +395,19 @@ and gh's login variables (`GH_TOKEN`, `GH_HOST`, `GH_ENTERPRISE_TOKEN`, …) fro
 down. It takes the SSH agent (`SSH_AUTH_SOCK`, `SSH_AGENT_PID`) the same way, so that its `git fetch` and `git push` over
 SSH work: only when the keeper has no agent of its own and the login shell's socket is there.
 
+### git never waits for an answer
+
+Nobody sits at the board's own git commands, so none of them asks for anything. Every one that talks to a remote runs
+with git's prompts off and SSH in batch mode (`-oBatchMode=yes`): a key whose passphrase no agent holds, or a host SSH
+does not know yet, fails at once.
+
+- An SSH command you set is kept: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, as git itself reads them.
+  Where it starts `ssh`, batch mode is added at its end. Another program (a wrapper, `plink`) runs exactly as you wrote
+  it, as it may not know SSH's options: it should not ask either.
+- Each has a time limit. One that reaches it is stopped and says so (`origin did not answer within 60 seconds`,
+  `git push did not end within 2m`). Deleting a merged branch at origin may take as long as a push
+  (`merge.pushTimeout`, where `none` is no limit); stopped, the branch stays there and the task's `runner.log` says so.
+
 ## Staying current with main
 
 Keeping branches up to date is the board's job, not the agent's: nothing in an agent's rules asks for it. Tasks run in

@@ -255,3 +255,8 @@ each. This copy makes no version tags yet, so the list is one section.
   check and the review wait until it has ended, then start by themselves. One whose process is gone holds nothing.
   ([#76](https://github.com/jbutton/herdr-projects/pull/76),
   [how work gets done](docs/how-work-gets-done.md))
+- git over SSH never waits for a passphrase: every git command of the board that talks to a remote tells SSH not to ask,
+  and has a time limit. An SSH command you set (`GIT_SSH_COMMAND`, `core.sshCommand`, `GIT_SSH`) is kept, also when a
+  task starts, where it was ignored before. Deleting a merged branch at origin could wait forever; now it is stopped at
+  `merge.pushTimeout` and the task's log says so. ([#77](https://github.com/jbutton/herdr-projects/pull/77),
+  [git never waits for an answer](docs/how-work-gets-done.md#git-never-waits-for-an-answer))

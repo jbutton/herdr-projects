@@ -148,12 +148,12 @@ pub fn folder_for(reference: &str, fallback: &Path) -> Res<PathBuf> {
     let names: Vec<&String> = map.keys().collect();
     crate::fail!("No repo or folder \"{want}\". Known repos: {}. A full path works too.", if names.is_empty() { "none yet".into() } else { names.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ") })
 }
-/// `git <args>` with its status, output and error output, whatever it ended with; never asks for a password. Stopped
+/// `git <args>` with its status, output and error output, whatever it ended with; never asks (git_remote.rs). Stopped
 /// at `timeout_ms`, it says so in git's own name (`git push did not end within 2m`), never as herdr's.
 pub fn git_full(cwd: &Path, args: &[&str], timeout_ms: u64) -> (i32, String, String) { git_full_env(cwd, args, timeout_ms, &[]) }
 /// `git_full` with these variables in its environment besides this process's own (a repo's tools: tool_env.rs).
 pub fn git_full_env(cwd: &Path, args: &[&str], timeout_ms: u64, env: &[(String, String)]) -> (i32, String, String) {
-    let child = Command::new("git").args(args).current_dir(cwd).envs(env.iter().map(|(k, v)| (k, v))).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let child = super::git_remote::remote_git(cwd, args, env).spawn();
     let late = |e: crate::herdr::cli::HerdrError| if e.code == "timeout" { stopped(&format!("git {}", args.first().unwrap_or(&"")), timeout_ms) } else { e.message };
     match child.map_err(|e| e.to_string()).and_then(|c| crate::herdr::cli::wait_with_timeout(c, timeout_ms).map_err(late)) {
         Ok(r) => (r.status, r.stdout, r.stderr),

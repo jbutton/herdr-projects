@@ -86,7 +86,7 @@ pub fn end_for_delegate(next: &Task, may: impl FnOnce() -> Res<()>) -> Res<Optio
     Ok(Some(Change { from: l.setting(), to, program: d == Differs::Program, words }))
 }
 /// One line at the end of the task's own log (runner.log).
-fn log(id: &str, words: &str) {
+pub fn log(id: &str, words: &str) {
     use std::io::Write;
     let _ = std::fs::create_dir_all(dir_of(id));
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(dir_of(id).join("runner.log")).and_then(|mut f| writeln!(f, "{} {words}", iso(now())));

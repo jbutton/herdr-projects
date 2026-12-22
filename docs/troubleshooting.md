@@ -180,8 +180,8 @@ The panel (`Alt+P`) says why in plain words under **Behind main**, and what git 
 
 | The reason says | What to do |
 |---|---|
-| origin asked for a login | make `git fetch origin` work in your checkout without a prompt: an SSH key loaded in the agent, or a credential helper. The board never types a password |
-| origin did not answer within 60 seconds | the same, if it waits for a password or a passphrase; otherwise a slow or busy remote, and the next try may pass |
+| origin asked for a login | make `git fetch origin` work in your checkout without a prompt: an SSH key loaded in the agent, or a credential helper. The board never types a password or a passphrase, and [SSH is told not to ask](how-work-gets-done.md#git-never-waits-for-an-answer) |
+| origin did not answer within 60 seconds | the same, if an SSH command of your own (a wrapper) waits for a password or a passphrase; otherwise a slow or busy remote, and the next try may pass |
 | origin could not be reached | the network or the server: nothing to do, the board tries again |
 | origin has no branch … | the remote's main branch has another name: `git fetch origin`, then `git remote set-head origin --auto` in your checkout |
 | Which branch should this land on? | the branch the task started from is gone at origin, and no merge of it was found. Nothing is tried until you name one: `herdr-projects set workspace.from <branch> --task <id>` ([a base that was merged and deleted](how-work-gets-done.md#a-base-that-was-merged-and-deleted)) |
