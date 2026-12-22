@@ -27,6 +27,12 @@ fn reviewed(w: &World, script: Vec<Value>, screen: impl Fn(i64) -> String + 'sta
     let id = w.add("Reviewed");
     let from = sw::clock::now();
     sw::clock::set(Some(from));
+    // The world's word that every program is installed holds for ten minutes, and this clock goes further: then the real
+    // ones would be looked for, which a machine need not have.
+    let versions = sw::store::files::data_dir().join("versions.json");
+    let mut all: Value = serde_json::from_str(&read(&versions)).unwrap();
+    for v in all.as_object_mut().unwrap().values_mut() { v["at"] = json!(from + 24 * 60 * MIN); }
+    std::fs::write(&versions, all.to_string()).unwrap();
     let (fake, said, of): (_, Said, _) = (w.fake.clone(), Rc::default(), id.clone());
     let (heard, mut on) = (said.clone(), (String::new(), from));
     sw::clock::meanwhile(move || {
