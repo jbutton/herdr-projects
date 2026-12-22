@@ -1,7 +1,7 @@
 //! What is at work in a pane, each thing in plain words: beside the agent (`Herdr::pane_childless`'s rule) or beside the
 //! shell (`Herdr::pane_idle`'s). Empty: nothing. A look for the rule stops at the first thing; `all` names every one, for
 //! the words of a clean-up kept because its space is in use (`details <id>` shows them all).
-use super::cli::kids;
+use super::cli::{args, kids};
 use super::procs::{command, helpers, wiring, Wiring};
 use super::Herdr;
 use crate::json::*;
@@ -53,6 +53,14 @@ pub fn beside_agent(api: &Herdr, id: &str, agent: &str, all: bool) -> Vec<String
     }
     if crate::gate::is_int(i.at("shell_pid")) { out.extend(shell_jobs(i.i("shell_pid"), &front, all)); }
     out
+}
+/// Does the agent in the pane run a command: a process under it, in a group of its own, that is known not to be wired to
+/// it? Its MCP servers and its own helper programs are wired to it. A process that cannot be looked at (it just ended)
+/// is none; while herdr does not answer, there may be one.
+pub fn agent_runs(api: &Herdr, id: &str) -> bool {
+    let i = match api.call(args(&["pane", "process-info", "--pane", id])) { Ok(r) => r.at("process_info").clone(), Err(e) => return e.code != "pane_not_found" };
+    let front: Vec<i64> = i.arr("foreground_processes").iter().map(|p| p.i("pid")).filter(|p| *p > 0 && *p != i.i("shell_pid")).collect();
+    front.iter().flat_map(|p| kids(*p).unwrap_or_default()).any(|c| !front.contains(&c) && !matches!(wiring(c, &front), Wiring::Agent | Wiring::Unknown))
 }
 /// What runs in the pane beside its shell.
 pub fn beside_shell(api: &Herdr, id: &str, all: bool) -> Vec<String> {

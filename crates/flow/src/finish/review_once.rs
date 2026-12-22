@@ -127,7 +127,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         let mut lost_at = 0i64; // when the board gave up on its brief being taken
         let mut waited: Vec<i64> = vec![]; // its own turn-end reports while its helpers were still at work
         // Its turn ended while helpers it started are still at work (agents/helpers.rs): their answers start it again.
-        let helpers_at_work = |ev: Option<&Value>| { let w = why_stopped(&get(id).unwrap_or(t.clone()), "reviewer", ev); w.turn.as_ref().map(|x| x.error.is_empty()).unwrap_or(false) && still_at_work(&w.kind, w.turn.as_ref(), started_at) };
+        let helpers_at_work = |ev: Option<&Value>| { let w = why_stopped(&get(id).unwrap_or(t.clone()), "reviewer", ev); w.turn.as_ref().map(|x| x.error.is_empty()).unwrap_or(false) && still_at_work(&api, &pane, &w.kind, w.turn.as_ref(), started_at) };
         // The reviewer ended its turn with no verdict. Its saved conversation says why.
         let mut no_verdict = |ev: Option<&Value>, or: &str| -> String {
             let mut w = why_stopped(&get(id).unwrap_or(t.clone()), "reviewer", ev);
@@ -202,7 +202,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
                 if session.is_empty() { if let Some(s) = adapter::find_session_but(&rkind, &folder, started_at, &tl, &was) { session = s.clone(); let _ = update_wait(id, 10000, |t| { t.put("reviewSession", s.clone()); Ok(Change::Write) }); } }
                 let turn = if session.is_empty() { None } else { installed::read_turn_of(&rkind, None, &session, &folder, false) };
                 match turn {
-                    Some(x) if x.pos > sent_at && (x.finished || !x.error.is_empty()) && !(x.error.is_empty() && still_at_work(&rkind, Some(&x), started_at)) => {
+                    Some(x) if x.pos > sent_at && (x.finished || !x.error.is_empty()) && !(x.error.is_empty() && still_at_work(&api, &pane, &rkind, Some(&x), started_at)) => {
                         if quiet_since == 0 { quiet_since = now(); }
                         if now() - quiet_since > ms("HERDR_PROJECTS_QUIET_MS", 15000) && !verdict_file.exists() { error = no_verdict(None, ""); ended = true; break; }
                     }

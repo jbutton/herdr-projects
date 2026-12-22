@@ -26,6 +26,8 @@ the API's documented 529 and 429 texts; the two `-finished-made` files are an or
   started in the background still runs, and the turn the command's end starts, in the shape recorded from Claude Code
   2.1.314 (a Bash result with `backgroundTaskId`, then its `<task-notification>` queued and taken as a message), with
   folder names cut.
+- `codex-command-running-made` (tests/helpers/codex_commands.rs): a turn that ends while a command it started still
+  runs, in the shape recorded from Codex 0.173.0 (a script's printed result with a `session_id` and no `exit_code`).
 - `claude-monitor-running-made` (tests/helpers/monitors.rs): a turn that ends while a Monitor it started (60 s, not
   persistent) still watches, in the shape recorded from Claude Code 2.1.3xx on 2026-10-27 (its result's `taskId`,
   `timeoutMs` and `persistent`), with folder names cut.

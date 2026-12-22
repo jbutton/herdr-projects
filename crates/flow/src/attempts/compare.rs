@@ -5,7 +5,7 @@
 use super::adopt::adopt;
 use super::settle::to_pick;
 use super::words::{agent_word, standing_of};
-use crate::agents::{helpers::still_at_work, installed, sign_in, start};
+use crate::agents::{codex_commands::at_work, helpers::still_at_work, installed, sign_in, start};
 use crate::board_rule::reviewer_board_rule;
 use crate::clock::now;
 use crate::delegate::{launch_extras, rules::task_line_as};
@@ -141,7 +141,11 @@ fn compare(id: &str, g: &mut Guard, t: &Task) -> Res<Obj> {
             sleep(every.min(1500));
             if file.exists() { continue; }
             let w = crate::turn::why_stopped(&get(id).unwrap_or(t.clone()), "reviewer", Some(e));
-            if w.turn.as_ref().map(|x| x.error.is_empty()).unwrap_or(false) && still_at_work(&w.kind, w.turn.as_ref(), started_at) { waited.push(e.i("n")); continue; }
+            if w.turn.as_ref().map(|x| x.error.is_empty()).unwrap_or(false) && still_at_work(&api, &pane, &w.kind, w.turn.as_ref(), started_at) {
+                // A command's end makes no report of its own (agents/codex_commands.rs): this one is judged again then.
+                if at_work(&api, &pane, &w.kind, w.turn.as_ref().and_then(|x| x.file.as_deref()), started_at) { sleep(every); } else { waited.push(e.i("n")); }
+                continue;
+            }
             return err("the reviewer finished without naming an attempt");
         }
         let a = api.agent_get(&pane).ok().flatten();

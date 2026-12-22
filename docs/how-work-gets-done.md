@@ -252,6 +252,11 @@ When the agent's turn ends, the board:
      way, from its start until its command ends, it expires, the agent stops it, or its own timeout passes. Its events
      end nothing. Claude Code does not always write an expiry, so when the timeout passes the board looks at the
      turn again by itself. A persistent Monitor has no timeout: it holds the task until it is stopped.
+   - A command Codex left running when its turn ended counts the same way, for a working agent and a reviewer. It is
+     read from the conversation: a result with a `session_id` and no `exit_code` says it runs, the command's own
+     finished entry says it ended. Codex starts no turn when it ends, so the board looks for it every 15 seconds and
+     then goes on by itself. It counts only while the agent really runs such a process: an end that was never written
+     holds nothing. Codex's MCP servers and helper programs, and ids a command printed, are no commands.
    - A reviewer whose turn its provider cut off is retried by the board ([a turn cut off by the provider](provider-errors.md)).
    - It starts with your own hooks off, and is not started at all when its program says it is signed out here
      ([the reviewer's own start-up screens](#the-reviewers-own-start-up-screens)).
