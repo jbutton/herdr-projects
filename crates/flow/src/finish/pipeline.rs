@@ -22,6 +22,7 @@ use crate::store::settings::lookup::work;
 use crate::store::settings::values::{command_of, ms};
 use crate::store::tasks::{get, one_line};
 use crate::sync;
+use crate::delegate::remake;
 use std::path::Path;
 
 /// A push or pull request that failed because the remote cannot be reached: main could not be fetched just before, or
@@ -36,10 +37,16 @@ pub fn pipeline_job(id: &str) {
     let mut g = Guard::new(id);
     g.expect(&t, &[]);
     let text = [t.s("said"), t.s("screen"), t.s("msg")].into_iter().find(|s| !s.is_empty()).unwrap_or("").to_string();
-    if let Err(e) = pipeline(id, &mut g, &text, false, "", None) {
+    if let Err(e) = again(id, &mut g, t).and_then(|on| if on { pipeline(id, &mut g, &text, false, "", None) } else { Ok(()) }) {
         if !is_aborted(&e) { let _ = fail(&mut g, failure("workflow", "The finish line failed", &e.msg, "Investigate the error, then finish again."), FailHow::default()); } else { super::review::close_reviewer(id); }
     }
     release(id, false);
+}
+/// Its worktree, where archiving removed it: a waiting plan is compared with one that is set up; any other is set up
+/// right before its check, below. Whether to go on.
+fn again(id: &str, g: &mut Guard, t: crate::store::tasks::Task) -> Res<bool> {
+    if crate::plan::pending(&t) { return Ok(remake::ready(id, g, t)?.is_some()); }
+    remake::remake(g, t).map(|_| true)
 }
 /// `keep_intent`/`reason`: the turn this follows was the board's own (a wake). `synced`: the caller already brought the
 /// branch up to date with main (a re-sync, or the sync after an approval) and this is its result.

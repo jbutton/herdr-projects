@@ -1,6 +1,7 @@
 //! Archive, restore, and clearing a task away for good.
 use super::talk::stop_as;
 use crate::leftovers::ends::Ended;
+use crate::delegate::remake::{gone_words, nothing_left};
 use crate::err::{Error, Res};
 use crate::flow;
 use crate::herdr::{cli::{current_socket, same_socket}, Herdr};
@@ -11,7 +12,8 @@ use crate::store::repos::folder_of;
 use crate::store::tasks::{find, get, remove, update, update_wait, Change, Task};
 
 /// Archive closes the task's own herdr workspace (the agent ends with it) and frees its temporary files; the
-/// worktree, branch and history stay, and so does what runs from the worktree: its line names it for you to end.
+/// worktree (unless `archive.cleanup` is on), branch and history stay, and so does what runs from the worktree: its
+/// line names it for you to end.
 pub fn archive(id: &str) -> Res<Task> { archive_on(id, Some(&current_socket()), |_| Ok(())) }
 /// The same, closing its space only in the herdr session at `here` (None: nowhere, its caller closed it first), and
 /// only if `still` lets the task go, asked under its lock: what archives a task by itself asks again what may have
@@ -36,13 +38,14 @@ pub fn archive_on(id: &str, here: Option<&str>, still: impl FnOnce(&Task) -> Res
     let left = Ended { ended: vec![], left: crate::land::cleanup_ends::still_running(&t, before, closed) };
     // Its agent gone with its space: its temporary files go too, and its line says what that freed.
     let freed = crate::leftovers::sweep::free_ended(&t);
-    if crate::leftovers::said(freed).is_empty() && left.is_empty() { return Ok(t); }
-    update(t.s("id"), |t| {
+    let t = if crate::leftovers::said(freed).is_empty() && left.is_empty() { t } else { update(t.s("id"), |t| {
         if !left.is_empty() { t.put("stillRunning", left.left.clone()); }
         let m = crate::leftovers::with_said(&crate::leftovers::then_say(t.s("msg"), &left.said()), freed);
         t.put("msg", m);
         Ok(Change::Write)
-    })
+    })? };
+    if now_archived { crate::land::cleanup_archived::after_archive(&t); } // its worktree goes too, under `archive.cleanup`
+    Ok(t)
 }
 /// The task's own space closed, and its repo's space with it when that is left empty, in the herdr session at `here`
 /// only: whether herdr closed it, or None when it has no space of its own there.
@@ -54,9 +57,20 @@ pub fn close_space(t: &Task, here: &str) -> Option<bool> {
     flow::spaces::close_repo_space(&h, &folder_of(t.s("id")));
     Some(closed)
 }
-/// Restore changes nothing in herdr and starts nothing. Its time is kept: a done task counts from it again before it
+/// Restore changes nothing in herdr and starts nothing: a worktree its archive removed is made again when an agent
+/// starts (delegate/remake.rs), and with its branch gone too the task says so. Its time is kept: a done task counts from it again before it
 /// archives itself (`archive.doneAfter`, housekeeping/done_after.rs).
-pub fn restore(id: &str) -> Res<Task> { let cur = find(id)?; update(cur.s("id"), |t| { t.put("archivedAt", Value::Null); t.put("restoredAt", crate::clock::now()); Ok(Change::Write) }) }
+pub fn restore(id: &str) -> Res<Task> {
+    let cur = find(id)?;
+    update(cur.s("id"), |t| {
+        if clearing(t) { return Err(Error::busy(format!("{} is busy cleaning up after its archive. Try again in a moment.", t.s("id")))); }
+        t.put("archivedAt", Value::Null); t.put("restoredAt", crate::clock::now());
+        if nothing_left(t) { let m = crate::leftovers::then_say(t.s("msg"), &gone_words(t)); t.put("msg", m); }
+        Ok(Change::Write)
+    })
+}
+/// Its worktree is being removed right now (`archive.cleanup`).
+pub fn clearing(t: &Task) -> bool { t.b("archivedAt") && t.at("runner").s("job") == "cleanup" && runner_alive(t) }
 /// Clear: stop the agent, run teardown, end what it left running from its folders, remove the worktree without force,
 /// delete the branch only if merged. A checkout with unsaved or unmerged work is kept and the caller is told where, and
 /// what was ended and what still runs for you to end (`Ended`).

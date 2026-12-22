@@ -23,9 +23,10 @@ pub fn free_branch(root: &Path, t: &Obj) -> String {
     let named = |pattern: &str| branch_of(pattern, &t.t("n"), &slug, &key);
     let mut stem = named(&setting_text("workspace.branch", Some(t)));
     if !git_takes(&stem) { stem = named(&text(&entry_of("workspace.branch").map(|e| e.builtin.clone()).unwrap_or_default())); }
+    let past = strings(t.at("pastBranches")); // of its rounds before, maybe still at origin (actions/start.rs)
     let mut branch = stem.clone();
     let mut i = 2;
-    while git_out(root, &["rev-parse", "--verify", &format!("refs/heads/{branch}")]).is_ok() { branch = format!("{stem}-{i}"); i += 1; }
+    while past.contains(&branch) || git_out(root, &["rev-parse", "--verify", &format!("refs/heads/{branch}")]).is_ok() { branch = format!("{stem}-{i}"); i += 1; }
     branch
 }
 /// The web UI's (Ovis's) folder beside a pane, under its name since the rename and before it: the files pasted in its

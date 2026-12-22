@@ -71,6 +71,7 @@ fn poll_one(id: &str, pr: &str, read: &readable::Read) {
         if j.s("state") == "MERGED" {
             let h = if !head.is_empty() { head.clone() } else { t.t("prHead") };
             mode = if covered(&local(), &h) { "always" } else { "merged" };
+            if !h.is_empty() { t.put("landedHead", h.clone()); }
             t.put("stage", "done"); t.put("mergedAt", now()); if j.at("mergeCommit").b("oid") { t.put("mergeCommit", j.at("mergeCommit").t("oid")); } let tm = tidy_mark(t, mode, ""); t.put("tidy", tm.unwrap_or(Value::Null)); t.put("msg", format!("Merged: {pr}"));
             t.put("failure", Value::Null); t.put("prFailure", Value::Null); t.put("prMerged", true); t.put("prState", "merged"); t.put("autoMerge", false); t.put("mergeIntent", Value::Null);
             then = Then::Merged;

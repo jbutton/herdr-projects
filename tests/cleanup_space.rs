@@ -9,6 +9,8 @@ use sw::json::*;
 
 /// A worktree with a submodule checked out in it goes like any other, unless its submodule holds work.
 mod submodules;
+/// An archived task's worktree goes too, under `archive.cleanup`.
+mod archived;
 
 fn done(id: &str) { filing::report(id, filing::Report { state: "done".into(), ..Default::default() }).unwrap(); }
 fn kept(t: &Obj) -> String { t.arr("kept").first().map(text).unwrap_or_default() }

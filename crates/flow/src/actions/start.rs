@@ -2,6 +2,7 @@
 use super::shared::is_agent_stage;
 use crate::after::{self, Wait};
 use crate::clock::now;
+use crate::delegate::remake::REMOVED;
 use crate::err::Res;
 use crate::flow;
 use crate::herdr::cli::{current_socket, same_socket};
@@ -22,6 +23,7 @@ const FRESH: &[&str] = &[
     "startedOnce",
     "startedAgentAt",
     "cleaned",
+    "treeRemoved",
     "worktree",
     "branch",
     "from",
@@ -35,6 +37,7 @@ const FRESH: &[&str] = &[
     "prSeen",
     "prFeedbackSeen",
     "prFailure",
+    "landedHead",
     "doneWhy",
     "review",
     "reviewedHead",
@@ -117,6 +120,8 @@ pub fn delegate_with(id: &str, asked: Vec<(String, Value)>, w: Wait) -> Res<Task
         if values.get("merge.by") == Some(&json!("itself")) { t.put("requireApproval", false); }
         let owns = |t: &Task| (t.at("link").b("workspace") && t.at("link").b("ownsWorkspace")).then(|| (t.at("link").t("socket"), t.at("link").t("workspace")));
         // Work that already landed and was cleaned up starts a new round in a fresh worktree, never in your checkout.
+        // One archiving removed the worktree of may still have its branch at origin: the new round takes another name.
+        if t.b(REMOVED) && flow::git::cleaned_up(t) && t.b("branch") { let mut past = strings(t.at("pastBranches")); past.push(t.t("branch")); t.put("pastBranches", past); }
         if flow::git::cleaned_up(t) { old = owns(t); for k in FRESH { t.del(k); } t.put("link", json!({})); }
         t.put("on", Value::Null);
         fresh_list(t); // a new start is `worker.agent` again, with its whole fallback list before it

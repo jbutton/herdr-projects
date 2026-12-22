@@ -6,6 +6,7 @@ pub mod described;
 pub mod from;
 pub mod jobs;
 pub mod launch;
+pub mod remake;
 pub mod rules;
 pub mod switch;
 pub mod worktree;

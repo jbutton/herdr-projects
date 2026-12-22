@@ -108,12 +108,13 @@ Tasks stand in five groups, in the order they need you:
   shown, each machine has a heading of its own: [list headings](list-headings.md).
 - **The archive** (`Alt+A`) is a list of its own, newest first, outside this order. `Ctrl+A` archives the selected
   task, and restores it there. Archiving closes the task's own space (its agent ends) and frees its temporary files;
-  its worktree, branch and history stay. Restoring starts nothing.
+  its worktree, branch and history stay. Restoring starts nothing. With `archive.cleanup` on, its worktree goes too
+  where nothing is lost by it ([when a task is archived](disk-space.md#when-a-task-is-archived)).
   - **A whole project:** [archiving a project](#archiving-a-project), below.
   - **A repo's done tasks in one go**, from the shell: when a round of work is over, its done tasks are clutter.
     `herdr-projects archive --done --repo mstars` (`Archived 50 done tasks of mstars. Left out: 1 done but pinned, 2
     working.`) archives every done task of that repo; without `--repo`, every repo's. A task that works, waits, is to
-    do or is pinned stays. Each goes as one archive does: its space closes, its worktree stays.
+    do or is pinned stays. Each goes as one archive does: its space closes, its worktree stays unless `archive.cleanup` is on.
   - **Done tasks by themselves**, once they have been done for `archive.doneAfter` (`none`, the built-in value: never).
     `herdr-projects set archive.doneAfter 3d` archives a task three days after it was done (or after you restored it),
     with no key pressed; `--repo` sets it for one repo, `--task` for one task ([settings](settings.md)). It takes what
@@ -135,11 +136,12 @@ A project you are done with for now leaves the board whole, and comes back as it
   and come back with it; an agent on one stops.` With only done tasks (or none), it goes at once. A merge under way holds it up: the
   key says which task merges.
 - **What goes:** its row and its tasks leave the board (each archived as one task is: its space closes, its worktree
-  stays), an agent at work or waiting for you is stopped first, its project coordinator stops (its autopilot goes
+  stays unless `archive.cleanup` is on), an agent at work or waiting for you is stopped first, its project coordinator stops (its autopilot goes
   off), and its automations are turned off. An empty repo used lately no longer keeps a row for it. A new task in it
   is refused (`mstars is archived. herdr-projects restore --repo mstars brings it back, with its tasks.`), and so is
   a message to its coordinator.
-- **Nothing is deleted:** not its folder, its worktrees, its branches, its pull requests, its settings or its tasks.
+- **Nothing is deleted** (but for the clean worktrees that `archive.cleanup` takes, where you turned it on): not its
+  folder, its worktrees, its branches, its pull requests, its settings or its tasks.
 - **In the archive** (`Alt+A`) it has its own heading, with the tasks archived with it under it, whatever the
   grouping; the header counts it (`archive · 1 project, 8 archived`). `Ctrl+A` on that heading restores it at once:
   every task archived with it comes back as it was (to do is to do again, done is done; one that was stopped stays

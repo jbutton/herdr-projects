@@ -3,7 +3,7 @@
 use super::launch::{again_prompt, agent_now, exists, resumable, start_agent, unsent_prompt};
 use super::rules::{first_prompt, turned_words};
 use super::config_lock::making;
-use super::{described, switch};
+use super::{described, remake, switch};
 use super::from::{base_ref, named_start, refuse_start};
 use super::worktree::{copy_includes, exclude_rule_dir, free_branch};
 use crate::agents::start_failed as sf;
@@ -15,14 +15,14 @@ use crate::herdr::Herdr;
 use crate::json::*;
 use crate::plan;
 use crate::research as r;
-use crate::runner::{claim, is_aborted, release, sh, Guard};
+use crate::runner::{claim, is_aborted, release, Guard};
 use crate::store::failures::failure_patch;
 use crate::store::files::{board_env, dir_of, marker_alive};
 use crate::store::inbox::{take_text, untake_text};
 use crate::store::repos::{can_worktree, cwd_of, folder_of, git_out, is_repo};
 use crate::store::settings::lookup::setting;
 use crate::store::settings::places::repo_file;
-use crate::store::settings::values::{command_of, list_of};
+use crate::store::settings::values::list_of;
 use crate::store::tasks::{find, get, update_wait, Change, Task};
 use std::path::Path;
 
@@ -71,6 +71,8 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     let api = flow::task::h(&t);
     let root = folder_of(t.s("id"));
     let label = flow::sidebar::space_label(&t);
+    let Some(ready) = remake::ready(id, g, t)? else { return Ok(()) }; // its worktree, where archiving removed it
+    t = ready;
     // The plan has its yes: this start is the build's (plan/build.rs).
     if plan::approved(&t) && !t.at("plan").b("built") { return plan::build::start_build(id, g); }
     // The plan was taken off while its step was open: the plan written is built as it stands (with none, the work starts).
@@ -140,27 +142,9 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
         })?;
         if copy { copy_includes(&root, Path::new(t.s("worktree")), &list_of(&setting("workspace.include", Some(&t)))); }
     }
-    // 2. The repo prepares itself: setup runs as a plain subprocess, before the agent starts.
-    if t.b("fresh") {
-        t = g.set(|t| t.put("fresh", false))?;
-        let setup = command_of(&setting("workspace.setup", Some(&t)));
-        if !setup.is_empty() {
-            t = g.set(|t| { t.put("stage", "setup"); t.put("msg", format!("Setting up: {setup}")); })?;
-            let env = vec![("HERDR_PROJECTS_ID".to_string(), t.t("id")), ("HERDR_PROJECTS_WORKTREE".into(), cwd_of(&t).display().to_string()), ("HERDR_PROJECTS_REPO".into(), root.display().to_string())];
-            let alive = || g.check().is_ok();
-            let out = sh(&setup, &cwd_of(&t), &env, 15.0, Some(&alive), None);
-            if out.aborted { return Ok(()); }
-            if !out.ok {
-                let said = crate::limits::memory::tell::with_ended(id, &out.out);
-                let cwd = cwd_of(&t).display().to_string();
-                g.set(|t| {
-                    t.put("stage", "failed"); t.put("setupPending", true); t.put("msg", "Setup failed");
-                    for (k, v) in failure_patch(&obj(json!({ "stage": "setup", "title": "Setup failed", "detail": format!("Command: {setup}\nFolder: {cwd}\n\n{}", if said.is_empty() { "No output" } else { &said }), "next": "Fix the setup problem in the working folder, then finish again. The setup is retried before the check." }))) { t.insert(k, v); }
-                })?;
-                return Ok(());
-            }
-        }
-    }
+    // 2. The repo prepares itself (remake.rs).
+    let Some(ready) = remake::set_up(id, g, t)? else { return Ok(()) };
+    t = ready;
     // 3. The agent, in the workspace's root pane, then the task. A task whose agent ran before continues. One whose
     // delegate gave it another program is handed over to that one, with what was done (switch.rs).
     if switch::due(&t) { if switch::take_over(id, g)? { return Ok(()); } t = g.check()?; }
@@ -215,6 +199,8 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task, relaunch: bool) -> Res<()
         if !waiting.is_empty() { flow::send::deliver(&t, &waiting.join("\n\n"), None, false)?; }
         return Ok(());
     }
+    let Some(ready) = remake::ready(id, g, t)? else { return Ok(()) }; // its worktree, where archiving removed it
+    t = ready;
     if pane.is_none() {
         let ws = if t.at("link").b("workspace") { api.workspace_get(t.at("link").s("workspace")) } else { None };
         if ws.is_some() && t.b("attemptOf") { pane = crate::attempts::place::reopen_place(&api, &t)?; } // an attempt: a tab of its own again
