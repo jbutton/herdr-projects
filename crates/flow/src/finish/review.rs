@@ -2,10 +2,12 @@
 //! again. A reviewer whose turn ended in a provider error did not review anything: that is not a round. When the error
 //! is one that passes by itself, the board waits and starts the review again, a few times with growing waits; then, or at
 //! once for an error that waiting cannot fix, it fails with the provider's own words. A reviewer that ended without a
-//! verdict is started once more by itself before the review counts as failed. Before each try, `usage.extra` may hold it
-//! back while its reviewer's program is on extra usage (usage/review.rs).
+//! verdict is started once more by itself before the review counts as failed; so is one that never started or stood
+//! still (review_stuck.rs), before `reviewer.fallback` takes over. Before each try, `usage.extra` may hold it back while
+//! its reviewer's program is on extra usage (usage/review.rs).
 use super::review_fallback::{next_reviewer, Cut};
 use super::review_once::{review_once, Plan};
+use super::review_stuck;
 use crate::err::Res;
 use crate::flow;
 use crate::json::*;
@@ -31,9 +33,10 @@ pub fn close_reviewer(id: &str) {
     let _ = update_wait(id, 10000, |t| { if t.at("link").is_object() { t.obj_mut("link").put("reviewer", Value::Null); } Ok(Change::Write) });
 }
 /// What one review gave: a verdict, or an error; `cut` when its provider ended it; `aborted` when the world moved on;
-/// `ended` when the reviewer finished (or exited) without a verdict; `screen`, the reviewer's last lines when it gave none.
+/// `ended` when the reviewer finished (or exited) without a verdict; `stuck` when it was ended before its
+/// first work; `screen`, the reviewer's last lines when it gave none.
 #[derive(Default)]
-pub struct Reviewed { pub review: Option<Obj>, pub error: String, pub auth: bool, pub cut: bool, pub aborted: bool, pub by: String, pub cut_by: Option<Cut>, pub ended: bool, pub screen: String }
+pub struct Reviewed { pub review: Option<Obj>, pub error: String, pub auth: bool, pub cut: bool, pub aborted: bool, pub by: String, pub cut_by: Option<Cut>, pub ended: bool, pub stuck: bool, pub screen: String }
 pub fn run_review(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, to_land: bool, ch: &Obj, check: &str) -> Res<Reviewed> { run_review_with(id, g, text, change, to_land, ch, check, None) }
 #[allow(clippy::too_many_arguments)]
 pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, to_land: bool, ch: &Obj, check: &str, plan: Option<&Plan>) -> Res<Reviewed> {
@@ -41,6 +44,7 @@ pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Valu
     let mut tried: Vec<String> = vec![];
     let mut tries: i64 = 0;
     let mut again = true;
+    let mut restarted = false; // this reviewer, after it was stuck
     loop {
         // Under run.windowEnd pause, its window closed: the review waits for the window (run_window/pause.rs).
         if crate::run_window::pause::before_review(id) { return Ok(Reviewed { aborted: true, ..Default::default() }); }
@@ -65,16 +69,26 @@ pub fn run_review_with(id: &str, g: &mut Guard, text: &str, change: Option<&Valu
         let Some(cut) = r.cut_by.as_ref() else { return Ok(r) };
         // At the task's token limit a cut-off review is not started again by itself.
         if let Some((limit, used)) = tokens_over(id, "") { stop_at(id, "tokens", &limit, used, StopHow { role: "reviewer".into(), ..Default::default() }); return Ok(Reviewed { aborted: true, ..Default::default() }); }
+        // It never started or stood still: once more, as the same review, before the next one on the list.
+        if r.stuck && !restarted {
+            restarted = true;
+            match g.set(|t| t.put("msg", review_stuck::again(&cut.reason))) {
+                Ok(_) => continue,
+                Err(e) if is_aborted(&e) => return Ok(Reviewed { aborted: true, ..Default::default() }),
+                Err(e) => return Err(e),
+            }
+        }
         // It cannot review: the next one on `reviewer.fallback` does, as the same review, with the tries counted afresh.
-        if !cut.passing || tries >= waits.len() as i64 {
+        if r.stuck || !cut.passing || tries >= waits.len() as i64 {
             tried.push(r.by.clone());
-            match next_reviewer(g, ch, &r.by, cut, r.auth, tries + 1, &tried) {
-                Ok(next) if !next.is_empty() => { tries = 0; continue; }
+            match next_reviewer(g, ch, &r.by, cut, r.auth, if r.stuck { 2 } else { tries + 1 }, &tried) {
+                Ok(next) if !next.is_empty() => { tries = 0; restarted = false; continue; }
                 Ok(_) => {}
                 Err(e) if is_aborted(&e) => return Ok(Reviewed { aborted: true, ..Default::default() }),
                 Err(e) => return Err(e),
             }
         }
+        if r.stuck { return Ok(r); }
         if !cut.passing { return Ok(Reviewed { error: refused_words(&r, &cut.error), auth: r.auth, cut: true, ..Default::default() }); }
         if tries >= waits.len() as i64 { return Ok(Reviewed { error: format!("{}. Its error: {}", gave_up("reviewer", &cut.reason, tries + 1), cut.error.trim_end_matches(|c: char| c == '.' || c.is_whitespace())), cut: true, ..Default::default() }); }
         let until = crate::clock::now() + waits[tries as usize];

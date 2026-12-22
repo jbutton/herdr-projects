@@ -28,13 +28,15 @@ fn step_ms() -> i64 { ms("HERDR_PROJECTS_READY_STEP_MS", 400) }
 const QUIET_MAX: i64 = 4000;
 
 // ---- before the first prompt: is the program up? ----------------------------------------------------------------------
-fn flat(s: &str) -> String { s.chars().filter(|c| !c.is_whitespace() && !"'\"\\".contains(*c)).collect() }
+pub(crate) fn flat(s: &str) -> String { s.chars().filter(|c| !c.is_whitespace() && !"'\"\\".contains(*c)).collect() }
 /// Until a program has drawn something, the bottom of its pane is still the command herdr typed to start it.
 pub fn drawn(screen: &str, launch: &str) -> bool {
     let l = flat(launch);
     let tail: String = l.chars().skip(l.chars().count().saturating_sub(24)).collect();
     tail.is_empty() || !flat(screen).ends_with(&tail)
 }
+/// Has the program started in this pane by `launch` drawn nothing yet? Its terminal would only echo what is typed now.
+pub fn undrawn(api: &Herdr, pane: &str, launch: &str) -> bool { ms("HERDR_PROJECTS_READY_MS", 60000) > 0 && api.pane_read(pane, "visible", None).is_ok_and(|s| !drawn(&s, launch)) }
 /// Wait, after `agent start`, until the program has drawn its screen and that screen stands still for a moment (or has
 /// been there a few seconds). Gives up after a minute and says so with false.
 pub fn settle(api: &Herdr, pane: &str, launch: &str) -> bool {
@@ -48,7 +50,7 @@ pub fn settle(api: &Herdr, pane: &str, launch: &str) -> bool {
         if drawn(&screen, launch) { if since == 0 { since = now(); } if prev.as_deref() == Some(screen.as_str()) || now() - since >= QUIET_MAX { return true; } } else { since = 0; }
         prev = Some(screen);
         if now() >= until { return false; }
-        if step_ms() > 0 { crate::clock::sleep_ms(step_ms() as u64); }
+        if step_ms() > 0 { crate::clock::pause(step_ms() as u64); }
     }
 }
 

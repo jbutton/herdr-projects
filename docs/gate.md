@@ -51,10 +51,39 @@ The severity says what the fault does:
 - **A review that ends without a verdict** (it timed out, the reviewer exited or its terminal closed, its verdict was
   not valid) shows the reviewer's last screen in the failure: its last 8 lines, read before its tab closes. A dialog
   that stopped it (one herdr did not report as a dialog) is there to see, before you retry.
+- **A reviewer that never starts or freezes** is ended long before `review.timeout`
+  ([below](#a-reviewer-that-never-starts)).
 
 Findings below the gate still show on the review page, in the task panel and in a comment on the pull request, marked
 as not required. `review.prComment` turned off, the board posts no review comment on the pull request: the review
 still runs, is judged at the gate and shows on the review page and in the task panel.
+
+## A reviewer that never starts
+
+Until the reviewer's first saved turn shows work, the board reads its screen every few seconds, and ends it when either
+holds:
+
+- **Empty:** its screen has shown nothing for 90 seconds since it was started. The command that started it, or the
+  brief its terminal only echoes, is nothing. The brief is typed in once the program has drawn something.
+- **Still:** the words on its screen have not changed for 5 minutes. A spinner, a timer or a token count that moves is
+  no new word.
+
+It is then started once more, and the task's row says so: `The reviewer was started again: its screen stayed empty for
+90 seconds`. Stuck again, the next one on `reviewer.fallback` reviews ([the fallback agent](fallback.md#the-reviewer));
+with nobody left the review fails and says why. None of these tries counts as a review round. The look at a plan and at a
+question's options works the same way.
+
+- **Work** is a word, a token count, a finished turn or an error in its saved conversation. From then on only
+  `review.timeout` limits it, however long a build keeps its screen still. The board does not read every program's
+  conversation (OpenCode's, say): for those, new words on the screen after the brief went in count as work.
+- **A start herdr gives up on** (Codex, after a minute) counts too, as long as the program still runs and its screen does
+  not say what is wrong. A sign-in page or an unknown argument fails the review at once, as ever.
+- **A brief it does not take**, on a screen that stands still, is such a freeze. On a screen that moves the review fails
+  with `its brief sits unsent in its box`.
+- **A dialog** herdr reports is not a freeze: the task says the review needs you, for as long as it takes.
+- A gap of more than a minute in the looks (the machine slept) starts the count again.
+
+Code: `crates/flow/src/finish/review_stuck.rs`.
 
 ## What a later review reads
 

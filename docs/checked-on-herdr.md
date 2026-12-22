@@ -55,6 +55,7 @@ in a separate scratch herdr:
 
 | Fact | Result |
 |---|---|
+| A program that starts and draws nothing (herdr 0.9.3, a scratch server, a stand-in `claude` that draws nothing, clears the screen or prints one line, and never reads a key) | `agent start` answers at once and the agent is `idle`. Its launch command stays the last on the screen; a prompt and an enter are only echoed by the terminal, and move neither the status nor `state_change_seq`. A Codex herdr does not see get ready is there as `unknown`, and `agent start` answers `timeout` (`timed out waiting for agent startup`) after the time it was given |
 | Claude `--settings <file with Stop and StopFailure hooks> --session-id <uuid>` through `herdr agent start` | fires at every turn end; the input names the session, the transcript file and the last message |
 | `claude --settings` adds to the user's own hooks | yes: a project-level Stop hook and the flag's both ran (the user's own settings hold no hooks to lose) |
 | A failing, noisy or slow hook | does not change the reply; a slow one delays the end of the turn unless marked `"async": true`, which the plugin does |
