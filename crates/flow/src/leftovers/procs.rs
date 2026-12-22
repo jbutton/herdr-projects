@@ -18,7 +18,7 @@ fn inside(p: &Path, dir: &Path) -> bool { p.starts_with(dir) }
 #[cfg(not(target_os = "macos"))]
 fn parent_of(pid: i32) -> Option<i32> { std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rfind(')').and_then(|i| s[i + 2..].split(' ').nth(1).and_then(|x| x.parse::<i32>().ok()))) }
 /// A process and the ones it runs under, up to the first.
-fn line_of(pid: i32) -> Vec<i32> {
+pub fn line_of(pid: i32) -> Vec<i32> {
     let mut v = vec![pid];
     for _ in 0..64 { match parent_of(*v.last().unwrap()) { Some(up) if up > 1 && !v.contains(&up) => v.push(up), _ => break } }
     v
@@ -44,6 +44,15 @@ fn running_from(dir: &Path) -> Vec<i32> {
 /// The program a process runs, where the system tells.
 #[cfg(not(target_os = "macos"))]
 fn program_of(pid: i32) -> Option<PathBuf> { std::fs::read_link(format!("/proc/{pid}/exe")).ok() }
+/// This user's processes that run a program of this name.
+pub fn programs(name: &str) -> Vec<i32> {
+    if let Some(f) = crate::herdr::cli::fake() { return f.programs(name).into_iter().map(|p| p as i32).collect(); }
+    mine().into_iter().filter(|p| program_of(*p).is_some_and(|x| x.file_name().is_some_and(|n| n == name)) && !ended(*p)).collect()
+}
+/// Is it Codex's app server that every Codex shares, or does it run under that one: which pane that is in says nothing.
+pub fn under_shared(pid: i32) -> bool {
+    line_of(pid).into_iter().any(|p| program_of(p).is_some_and(|x| x.file_name().is_some_and(|n| n == "codex")) && crate::herdr::with_agent::shared(p as i64))
+}
 /// What runs from the folder now, this process and the ones it runs under left out.
 pub fn in_folder(dir: &Path) -> Vec<i32> {
     let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());

@@ -39,7 +39,7 @@ impl Whose {
             // No agent there: what runs in the pane may be yours.
             let a = match api.agent_get(pane) { Ok(Some(a)) => a, Ok(None) => continue, Err(_) => { w.sure = false; continue } };
             if role == Role::Agent { agent = a.t("agent"); }
-            let Some(Tree { shell, own: its_own, launched }) = tree_whole(&api, pane, a.s("agent"), &|p| kids(&w.family, p)) else { w.sure = false; continue };
+            let Some(Tree { shell, own: its_own, launched, .. }) = tree_whole(&api, pane, a.s("agent"), &|p| kids(&w.family, p)) else { w.sure = false; continue };
             own.extend(its_own.into_iter().filter(|p| Some(*p) != shell).map(|p| (p as i32, role)));
             started.extend(launched.into_iter().map(|p| (p as i32, role)));
         }

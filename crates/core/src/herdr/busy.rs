@@ -3,6 +3,7 @@
 //! the words of a clean-up kept because its space is in use (`details <id>` shows them all).
 use super::cli::{args, kids};
 use super::procs::{command, helpers, wiring, Wiring};
+use super::with_agent::{shared, started_with};
 use super::Herdr;
 use crate::json::*;
 
@@ -29,7 +30,8 @@ pub fn found(pid: i64) -> String {
 }
 
 /// What runs in the pane beside the program `agent`: a process of its group that is not its helper (procs.rs), one in a
-/// group of its own under it that is not wired to it (nor under a helper), a job of its shell.
+/// group of its own under it that is not wired to it (nor under a helper), a job of its shell. What the agent's program
+/// started with itself (with_agent.rs) is its own, but not what that started later.
 pub fn beside_agent(api: &Herdr, id: &str, agent: &str, all: bool) -> Vec<String> {
     let Some(i) = api.process_info(id) else { return vec![UNSAID.into()] };
     let procs: Vec<&Value> = i.arr("foreground_processes").iter().filter(|p| crate::gate::is_int(p.at("pid"))).collect();
@@ -38,17 +40,19 @@ pub fn beside_agent(api: &Herdr, id: &str, agent: &str, all: bool) -> Vec<String
     let lead = i.i("foreground_process_group_id");
     let roots: Vec<i64> = procs.iter().filter(|p| p.i("pid") == lead || (!agent.is_empty() && p.s("name") == agent)).map(|p| p.i("pid")).collect();
     let (helpers, rest) = helpers(&front, &roots);
+    let with = started_with(&roots);
     let mut out = vec![];
-    for (p, w) in rest.iter().filter_map(|(pid, w)| Some((procs.iter().find(|p| p.i("pid") == *pid)?, w))) {
+    for (p, w) in rest.iter().filter(|(p, _)| !with.contains(p)).filter_map(|(pid, w)| Some((procs.iter().find(|p| p.i("pid") == *pid)?, w))) {
         out.push(format!("{} {}", listed(p), w.words()));
         if !all { return out; }
     }
     // What a helper runs under it is the helper's own (a language server's telemetry): it goes down with it. A helper
     // in a group of its own is wired to the agent all the same (a language server it started so, #399).
-    for p in procs.iter().filter(|p| !helpers.contains(&p.i("pid"))) {
-        match kids(p.i("pid")) {
-            Ok(k) => for c in k.iter().filter(|c| !front.contains(c) && wiring(**c, &front) != Wiring::Agent) { out.push(format!("{} runs in a group of its own", found(*c))); if !all { return out; } },
-            Err(_) => { out.push(format!("what {} runs cannot be listed", listed(p))); if !all { return out; } }
+    let known: Vec<i64> = front.iter().chain(with.iter().filter(|p| !front.contains(p))).copied().collect();
+    for p in known.iter().copied().filter(|p| !helpers.contains(p) && !(with.contains(p) && shared(*p))) {
+        match kids(p) {
+            Ok(k) => for c in k.iter().filter(|c| !known.contains(c) && wiring(**c, &known) != Wiring::Agent) { out.push(format!("{} runs in a group of its own", found(*c))); if !all { return out; } },
+            Err(_) => { out.push(format!("what {} runs cannot be listed", procs.iter().find(|q| q.i("pid") == p).map(|q| listed(q)).unwrap_or_else(|| found(p)))); if !all { return out; } }
         }
     }
     if crate::gate::is_int(i.at("shell_pid")) { out.extend(shell_jobs(i.i("shell_pid"), &front, all)); }

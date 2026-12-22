@@ -43,9 +43,16 @@ Merged into main. Ended what it started: node …/vite.js (pid 81234). Still run
 (pid 81240), in /home/me/wt/proj/work-12-x, from another of its panes.
 ```
 
+The agent's own helpers go with it, unsaid: what its program started within a few seconds of its own start (Codex's
+runtime helpers, its MCP servers), also when it left the agent's terminal. They hold no clean-up up, and are ended once
+the agent is gone, after a clean-up and after an archive. A program started later, such as a dev server, is not one. The
+app server is shared by every Codex you run, the board's and yours: it is ended only when no other Codex runs, and is
+never named for you to end.
+
 `herdr-projects details <id>` lists what still runs under `stillRunning`. Removing a task (`clear`) says the same in
-its answer. A worktree that is kept ends nothing. Archive keeps everything, so it ends nothing either: its line only
-names what still runs from the worktree it keeps (`Still running, end it yourself: node …/vite.js (pid 81234), in …`).
+its answer. A worktree that is kept ends nothing else. Archive keeps everything, so it ends nothing but those helpers:
+its line only names what still runs from the worktree it keeps (`Still running, end it yourself: node …/vite.js (pid
+81234), in …`).
 
 ## The sweep
 

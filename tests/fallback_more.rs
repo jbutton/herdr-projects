@@ -71,6 +71,8 @@ impl sw::herdr::cli::Fake for NoCodex {
         }
         self.0.run(args, input)
     }
+    fn stands_for(&self, pid: i64) -> bool { self.0.stands_for(pid) }
+    fn born(&self, pid: i64) -> String { self.0.born(pid) }
     fn kids(&self, pid: i64) -> Vec<i64> { self.0.kids(pid) }
     fn wired_to(&self, pid: i64, group: &[i64]) -> Option<bool> { self.0.wired_to(pid, group) }
     fn kill(&self, pid: i64) { self.0.kill(pid) }

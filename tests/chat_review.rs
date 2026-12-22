@@ -105,6 +105,8 @@ impl Fake for Hooked {
         if !self.busy.get() { if let Some(f) = self.on.borrow().as_ref() { self.busy.set(true); f(args); self.busy.set(false); } }
         self.inner.run(args, input)
     }
+    fn stands_for(&self, pid: i64) -> bool { self.inner.stands_for(pid) }
+    fn born(&self, pid: i64) -> String { self.inner.born(pid) }
     fn kids(&self, pid: i64) -> Vec<i64> { self.inner.kids(pid) }
     fn wired_to(&self, pid: i64, group: &[i64]) -> Option<bool> { self.inner.wired_to(pid, group) }
     fn kill(&self, pid: i64) { self.inner.kill(pid) }

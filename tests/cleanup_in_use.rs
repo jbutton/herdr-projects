@@ -8,6 +8,8 @@ use sw::json::*;
 
 /// What a clean-up ends before the worktree goes (a dev server handed to init), and what it names for you to end.
 mod procs;
+/// The programs an agent starts with itself (Codex's app server, its MCP servers) end once it is gone.
+mod helpers;
 
 fn kept(t: &Obj) -> String { t.arr("kept").first().map(text).unwrap_or_default() }
 fn pane(w: &World, id: &str, f: impl FnOnce(&mut Value)) { w.patch(|s| { let p = s["panes"].as_array_mut().unwrap().iter_mut().find(|p| p.s("pane_id") == id).unwrap(); f(p); }); }

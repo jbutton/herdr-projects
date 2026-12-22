@@ -79,8 +79,8 @@ Coordinator's closing line use them too):
 | `stop` | `stopped`, what it ended beside the agent, and the agent it keeps: `proj/12: stopped. Ended what it started: bun …/check (pid 812). Its agent (claude) stays open at rest: tell or delegate continues that conversation.` With `--end` its program is ended too ([stopping](stopping.md)) |
 
 `stop` interrupts the agent and keeps it, so a reply goes on, and ends what it started for the task: every process in
-its terminal below its shell but the agent and its helpers (an MCP server wired to it, and what a helper runs), the
-whole tree, and your processes that run from the task's worktree or temporary folder. Never your own checkout, another
+its terminal below its shell but the agent and its helpers (an MCP server wired to it, what a helper runs, and what
+its program started within a few seconds of its own start), the whole tree, and your processes that run from the task's worktree or temporary folder. Never your own checkout, another
 task's worktree, what runs in the task's other panes (yours, its reviewer's), or a run of the board's own program. One
 started for the task that works elsewhere now is named for you to end, not ended: `Still running, end it yourself:
 node …/x.js (pid 9), in /srv/app.` So is what runs from its folders when herdr does not say what runs in its panes:
