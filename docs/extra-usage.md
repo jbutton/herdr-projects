@@ -58,7 +58,8 @@ also when its reset is still ahead: that window may have been reset since, with 
 first**: one that waits for that program under `ask` or `defer` starts, or one stopped under `defer` carries on, and its
 first answer gives the new reading. The others in the queue say `waiting for a new usage reading: the last one is old,
 so one task goes first`, and go by the new reading once it is in: with room they start, still full they wait for its
-reset. If the first one ends, stops or waits for you with nothing read, the next one goes. A task stopped less than 12
+reset. If the first one ends, stops or waits for you (a dialog of its program too) with nothing read, the next one goes.
+One you start or carry on yourself becomes the first. A task stopped less than 12
 hours ago, one stopped under `ask` and one whose reset was never known wait as before. Under `allow` nothing waits.
 
 ### When it happened: `herdr-projects usage`

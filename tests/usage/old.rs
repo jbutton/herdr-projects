@@ -95,3 +95,33 @@ fn usage_tasks_stopped_at_work_carry_on_one_first_on_an_old_reading() {
     limits(&w, t1 + HOUR + 10_000);
     assert_eq!(stages(&ids), ["working"; 2]);
 }
+
+#[test]
+fn usage_the_first_task_at_a_dialog_with_nothing_read_lets_the_next_one_go() {
+    let (w, ids, t0, _) = three_held("defer");
+    housekeep(&w, t0 + 13 * HOUR);
+    assert_eq!(stages(&ids), ["working", "queued", "queued"]);
+    let pane = task(&ids[0]).at("link").t("pane");
+    w.patch(|s| { for p in s["panes"].as_array_mut().unwrap() { if p.s("pane_id") == pane { p["agent"]["status"] = json!("blocked"); } } });
+    housekeep(&w, t0 + 14 * HOUR);
+    assert_eq!(row(&ids[0]).s("state"), "blocked");
+    assert_eq!(stages(&ids), ["working", "working", "queued"], "one more, not the whole queue");
+    housekeep(&w, t0 + 15 * HOUR);
+    assert_eq!(stages(&ids), ["working", "working", "queued"]);
+}
+
+#[test]
+fn usage_a_stopped_task_you_carry_on_yourself_is_the_first() {
+    let w = world();
+    let ids = [at_work(&w, "claude", json!({ "usage.extra": "defer" })), at_work(&w, "claude", json!({ "usage.extra": "defer" }))];
+    let t0 = sw::clock::now();
+    for id in &ids { claude_window(id, t0, 100.0, (t0 + 120 * HOUR) / 1000 * 1000); }
+    tick(&w, t0 + 10_000);
+    assert_eq!(stages(&ids), ["stopped"; 2]);
+    at(t0 + 13 * HOUR);
+    sw::actions::limits::carry_on(&ids[0], false).unwrap();
+    limits(&w, t0 + 13 * HOUR + 5000);
+    assert_eq!(stages(&ids), ["working", "stopped"]);
+    limits(&w, t0 + 14 * HOUR);
+    assert_eq!(stages(&ids), ["working", "stopped"]);
+}
