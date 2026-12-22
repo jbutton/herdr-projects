@@ -15,7 +15,7 @@ use crate::store::handovers::{next_fallback, on_now};
 use crate::store::settings::lookup::work;
 use crate::store::settings::values::{agent_of, list_of};
 use crate::store::tasks::{update_wait, Change, Task};
-use crate::store::usage::{fold, now_of, Now};
+use crate::store::usage::{fold, now_of, Now, FULL_STALE_MS};
 
 /// Is the task, as it stands now, not stopped already? A pass works from the rows it was given: the limits' pass before
 /// it may have stopped the task since (at its time limit), and a stop for extra usage must not take that stop's place
@@ -35,7 +35,8 @@ pub fn stop_now(id: &str, kind: &str, n: &Now, since: i64, how: &str) -> Option<
 /// Is a task stopped for extra usage free to carry on by itself, as the settings and the window stand now? `allow`
 /// now: yes. `defer`: once its window has reset, or as soon as a reading newer than the stop shows room in its windows
 /// (a reset bought early: tick.rs reads the program afresh while the task waits); a review also once the next on
-/// `reviewer.fallback` has room (review.rs). `ask`: only you say so.
+/// `reviewer.fallback` has room (review.rs); and once the reading it was stopped on is too old to go by, one task at a
+/// time (first.rs), where its stop is as old and its reset was known. `ask`: only you say so.
 pub fn lifted(t: &Obj) -> bool {
     let ls = t.at("limitStop");
     match setting_for(t, ls.s("limit")).as_str() {
@@ -43,7 +44,8 @@ pub fn lifted(t: &Obj) -> bool {
         "defer" => {
             let at = now();
             let n = now_of(ls.s("limit"), at);
-            (ls.i("resets") > 0 && at >= ls.i("resets")) || (n.room() && n.at > ls.i("at")) || (ls.s("role") == "reviewer" && super::review::taker(t, at).is_some())
+            let measures = n.old && ls.i("resets") > 0 && at - ls.i("at") > FULL_STALE_MS && super::first::free(ls.s("limit"), t.s("id"), at);
+            measures || (ls.i("resets") > 0 && at >= ls.i("resets")) || (n.room() && n.at > ls.i("at")) || (ls.s("role") == "reviewer" && super::review::taker(t, at).is_some())
         }
         _ => false,
     }

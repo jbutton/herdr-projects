@@ -11,14 +11,17 @@ use std::path::PathBuf;
 pub const READ: [&str; 2] = ["claude", "codex"];
 /// A reading older than this says nothing about now.
 const STALE_MS: i64 = 8 * 24 * 3_600_000;
+/// The same of one that says a window is used up: a reset may have come since that nobody measured.
+pub const FULL_STALE_MS: i64 = 12 * 3_600_000;
 fn file() -> PathBuf { data_dir().join("usage.json") }
 /// Every program's record as kept.
 pub fn all() -> Obj { read_obj(&file()).unwrap_or_default() }
 
 /// A program's window as it stands now. `since`: when this episode of extra usage began (0: not on it); it names the
-/// episode too, so a leave given for it (`extraOk`) ends with it.
+/// episode too, so a leave given for it (`extraOk`) ends with it. `old`: not known, because the newest reading says a
+/// window is used up and is past `FULL_STALE_MS` (one task goes first then: `take_first`).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Now { pub known: bool, pub at: i64, pub windows: Vec<Window>, pub extra: bool, pub hard: bool, pub since: i64, pub resets: i64 }
+pub struct Now { pub known: bool, pub at: i64, pub windows: Vec<Window>, pub extra: bool, pub hard: bool, pub since: i64, pub resets: i64, pub old: bool }
 impl Now {
     /// Room in both the 5-hour and the weekly window, each of them shown, every window it shows under 100%, and neither
     /// on extra usage nor refused: a program a task waiting for its window may carry on with, whatever reset it was told
@@ -32,9 +35,11 @@ fn reading_of(rec: &Value) -> Reading { serde_json::from_value(rec.clone()).unwr
 /// A program's window now, from what was kept.
 pub fn now_of(kind: &str, now: i64) -> Now {
     let rec = all().at(kind).clone();
-    if !rec.is_object() || now - rec.i("at") > STALE_MS { return Now::default(); }
-    let r = reading_of(&rec).at_now(now);
-    Now { known: true, at: r.at, extra: r.extra, hard: r.hard, since: if r.extra { rec.i("since") } else { 0 }, resets: r.resets, windows: r.windows }
+    if !rec.is_object() { return Now::default(); }
+    let (r, age) = (reading_of(&rec).at_now(now), now - rec.i("at"));
+    if age > FULL_STALE_MS && (r.full() || r.extra || r.hard) { return Now { old: true, ..Default::default() }; }
+    if age > STALE_MS { return Now::default(); }
+    Now { known: true, at: r.at, extra: r.extra, hard: r.hard, since: if r.extra { rec.i("since") } else { 0 }, resets: r.resets, windows: r.windows, old: false }
 }
 /// Is this program on extra usage now?
 pub fn on_extra(kind: &str, now: i64) -> bool { now_of(kind, now).extra }
@@ -51,10 +56,26 @@ pub fn fold(kind: &str, r: &Reading, now: i64) -> Now {
         let since = if !r.extra { 0 } else if was.extra && old.i("since") > 0 { old.i("since") } else { r.at };
         let mut rec = obj(serde_json::to_value(r).unwrap_or(Value::Null));
         rec.put("since", since);
+        if r.at == old.i("at") && old.at("first").is_object() { rec.put("first", old.at("first").clone()); } // nothing new was read
         if old == tidy(Value::Object(rec.clone())) { return Ok(()); }
         super::usage_log::note(kind, r, &reading_of(&old), since);
         all.put(kind, Value::Object(rec));
         write_json(&file(), &Value::Object(all))
     });
     now_of(kind, now)
+}
+
+/// The task that goes first on an old reading (`Now::old`), kept in the program's record until a newer reading is in.
+pub fn first(kind: &str) -> Value { all().at(kind).at("first").clone() }
+/// Make `id` that task, when `free` says so of the one there now. True when it is.
+pub fn take_first(kind: &str, id: &str, now: i64, free: impl Fn(&Value) -> bool) -> bool {
+    with_lock("usage", || {
+        let mut all = all();
+        let Some(mut rec) = all.o(kind).cloned() else { return Ok(true) };
+        if !free(rec.at("first")) { return Ok(false); }
+        rec.put("first", json!({ "id": id, "at": now }));
+        all.put(kind, rec);
+        write_json(&file(), &Value::Object(all))?;
+        Ok(true)
+    }).unwrap_or(false)
 }

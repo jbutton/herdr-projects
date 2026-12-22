@@ -128,6 +128,9 @@ whole conversation, its dialogs, slash commands and menus, **go into it** in Her
   the error above the box names the session and the two commands to run: `claude stop <id>`, then
   `herdr-projects coordinator restart`.
 - Its program, model and effort are settings (`coordinator.agent`, …): [roles and commands](roles-and-commands.md).
+  `coordinator restart` reopens the conversation on the model `coordinator.agent` names now, for the same program; with
+  no model set, none is passed. One picked for a single use (`coordinator new --agent …`) keeps its own model, and so
+  does OpenCode 2, which takes none as it reopens a conversation. Another program needs `coordinator new`.
 - `coordinator new`, `restart` and `stop` leave [autopilot](autopilot.md) as it is. `stop` on one on autopilot says
   that its next wake starts it again.
 

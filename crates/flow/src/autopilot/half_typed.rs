@@ -6,7 +6,8 @@
 //! `Autopilot:`, its turn is yours (no command of it is refused as an autopilot wake's), and the wake is taken back:
 //! its reasons wait again, and it counts toward no limit. A message of yours after the wake's own, while its turn lasts
 //! (typed into its terminal while it works, or at its prompt), makes the rest of that turn yours: the wake still counts,
-//! and what runs after your words is checked as yours. Words that start with `Autopilot:` are never yours: a wake
+//! and what runs after your words is checked as yours. A wake typed in while its program was still starting can be lost:
+//! your message saved after it, with the wake's nowhere, makes the turn yours, and that wake is taken back too. Words that start with `Autopilot:` are never yours: a wake
 //! queued while the coordinator worked comes as a person's too (agents/whose.rs).
 use super::record::{change, day_of};
 use super::wake::{merged, WORDS};
@@ -38,14 +39,17 @@ pub fn check(co: &Co) {
         Some(i) => told[i + 1..].iter().collect(),
         // Found before, and further up now than the end that is read: all of that end came after it.
         None if t.b("checked") => told.iter().filter(|m| m.at >= since).collect(),
+        // Nowhere, and a message of yours went in after it was typed: it was lost (a wake that went in is saved first).
+        None if told.iter().any(|m| m.at >= t.i("typedAt") && yours_said(m)) => vec![],
         None => return, // not saved yet
     };
+    let none_went_in = own.is_none() && !t.b("checked");
     let glued = own.is_some_and(|i| !t.b("checked") && !a_wakes(&told[i].text));
     let human = after.iter().any(|m| yours_said(m));
     if t.b("checked") && !human { return; }
     let _ = change(co, |ap, _| {
         if ap.at("turn").at("id") != t.at("id") { return false; }
-        if glued { taken_back(ap); return true; }
+        if glued || none_went_in { taken_back(ap); return true; }
         let turn = ap.obj_mut("turn");
         turn.put("checked", true);
         if human { turn.put("yours", crate::clock::now()); }
