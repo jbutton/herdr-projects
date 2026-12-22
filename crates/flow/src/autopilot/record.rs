@@ -3,8 +3,10 @@
 //! time's values (`once`); the day its counts are of (`day`), the tasks it added that day (`added`) and the wakes typed
 //! in that day (`woke`); its tasks (`tasks`: each its id, how it came to be its (`by`: added or started), the retries
 //! used and whether it is left to you); the reasons waiting (`pending`); the wake in the queue or under way (`wake`);
-//! when its last turn ended (`endAt`); the free look's snapshot (`snap`); unanswered wakes in a row (`unanswered`,
-//! `needsYou`); its last 20 wakes (`wakes`); why it last could not start (`couldNot`); and the board events seen.
+//! when its last turn ended (`endAt`), when one typed straight into its terminal did (`gapFrom`: for the gap only) and
+//! the turns finished when it was last seen at rest (`restSeen`); the free look's snapshot (`snap`); unanswered
+//! wakes in a row (`unanswered`, `needsYou`); its last 20 wakes (`wakes`); why it last could not start (`couldNot`); and
+//! the board events seen.
 use crate::coordinator::co::Co;
 use crate::coordinator::state;
 use crate::err::Res;

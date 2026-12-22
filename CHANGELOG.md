@@ -241,3 +241,8 @@ each. This copy makes no version tags yet, so the list is one section.
   task could not be approved. A move that conflicts goes to the agent with the command to run, and where no merge is
   found you are asked once which branch to use. ([#73](https://github.com/jbutton/herdr-projects/pull/73),
   [a base that was merged and deleted](docs/how-work-gets-done.md#a-base-that-was-merged-and-deleted))
+- Autopilot waits `autopilot.gap` after any turn in its coordinator's chat, also one you typed straight into its
+  terminal; before, only a wake or a message sent through the board counted, so a wake could come right after your own
+  words. A wake still in the queue when you send such words waits for that gap too. Turning autopilot on wakes it at
+  once as before. ([#74](https://github.com/jbutton/herdr-projects/pull/74),
+  [when it wakes](docs/autopilot.md#when-it-wakes))

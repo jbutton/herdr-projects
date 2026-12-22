@@ -161,18 +161,20 @@ a turn of yours it is news for you, and gives it no rights: it reads it and tell
 and `autopilot show` lists it under `Review ended, added in the human's turn`.
 
 **No wake while** it is off; it says `needs you`; it is outside `autopilot.hours`; it is within `autopilot.gap` of the end
-of its last wake's turn or of a turn of yours; `autopilot.wakesPerDay` are used today; it is mid-turn, or a message of
-yours waits for it; or it has no room, none of its tasks needs looking after (one that stalls does: its slots full
-of hung work still wake it), no task it added in a turn of yours has a question and no review's end waits to be
-told. The reasons are kept and go out as one wake when that ends. A reason that is only the timer is dropped if the
-look then finds nothing new.
+of its last turn, a wake's or one of yours, sent through the board or typed straight into its tab;
+`autopilot.wakesPerDay` are used today; it is mid-turn, or a message of yours waits for it; or it has no room, none of
+its tasks needs looking after (one that stalls does: its slots full of hung work still wake it), no task it added in a
+turn of yours has a question and no review's end waits to be told. The reasons are kept and go out as one wake when that
+ends. A reason that is only the timer is dropped if the look then finds nothing new. A turn typed into its tab only
+holds wakes back for the gap: the timer goes on, and the look still finds what changed before that turn.
 
 **You come first.** At most one wake waits in its queue. When a message of yours is queued, a wake not yet typed in is
 taken out again, and its reasons wait. Only the wake of turning on skips the gap after your turn.
 
 **So do words you are still typing.** Before a wake goes in, the board reads the coordinator's input box. While it
 holds words you typed into its tab and have not sent, the wake waits in the queue and the board looks again a few
-seconds later: typed in then, it would go in as one message with your words. What the program shows in an empty box
+seconds later: typed in then, it would go in as one message with your words. Once you send them, the wake leaves the
+queue and its reasons wait for `autopilot.gap` after that turn. What the program shows in an empty box
 by itself (Claude Code's suggested next prompt, Codex's placeholder) is drawn faint and holds nothing back. Words left
 there for 15 minutes count as an unanswered wake, as a dialog in the way does. If you start typing in the very instant
 a wake goes in and the two still go in as one message (`observe Autopilot: HSW-84 has a question`), that message does
@@ -359,7 +361,7 @@ your entry for that repo. While autopilot is on, `Enter` on an autopilot row oth
 |---|---|---|
 | `autopilot.goal` | `none` | what it works toward |
 | `autopilot.every` | `6h` | its timer |
-| `autopilot.gap` | `10m` | the least time between wakes |
+| `autopilot.gap` | `10m` | the least time between the end of its last turn, however it was started, and the next wake |
 | `autopilot.wakesPerDay` | `24` | the most wakes a day |
 | `autopilot.when` | `done stuck stalled added` | the events that wake it |
 | `autopilot.hours` | `any` | when it may wake (`mon-fri 09:00-18:00`) |
