@@ -27,6 +27,7 @@ pub mod review_brief;
 pub mod review_fallback;
 pub mod review_screen;
 pub mod review_since;
+pub mod review_stuck;
 pub mod shared;
 pub mod sync_job;
 pub mod told_later;

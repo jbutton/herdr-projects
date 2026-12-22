@@ -72,8 +72,9 @@ did. They can run anything as you, without asking: the rules and the review brie
 ### The reviewer's own start-up screens
 
 Herdr reads two of Codex's own screens as `idle`, and the board types its brief into an idle agent: its enter then only
-picks the screen's first choice, and the review waits until `review.timeout` (20 minutes unless set) and fails as timed
-out. Seen on Codex 0.167.2 with Herdr 0.9.3 ([checked on Herdr](checked-on-herdr.md)). So for the reviewer, and for the
+picks the screen's first choice, and the reviewer stands there until the board ends it as one that
+[never started](gate.md#a-reviewer-that-never-starts). Seen on Codex 0.167.2 with Herdr 0.9.3
+([checked on Herdr](checked-on-herdr.md)). So for the reviewer, and for the
 attempts' picker ([attempts](attempts.md)), which are the same program:
 
 - **"Hooks need review"**: Codex shows it before its first prompt whenever a hook is new or changed: one of yours, or a

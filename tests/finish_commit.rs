@@ -23,11 +23,12 @@ fn lock(id: &str) -> PathBuf {
     file
 }
 /// `settle`, with the worktree's index locked just as the agent's turn ends (before the board's finish job runs), on
-/// the board's fixed clock; `meanwhile` happens at each of the board's waits. The lock file.
+/// the board's fixed clock; `meanwhile` happens at each of the board's waits before the review (whose own waits are on
+/// that clock too). The lock file.
 fn settle_locked(id: &str, meanwhile: impl Fn(&Path) + 'static) -> (Obj, PathBuf) {
     sw::clock::set(Some(sw::clock::now()));
     let made: Rc<RefCell<Option<PathBuf>>> = Rc::default();
-    { let made = made.clone(); sw::clock::meanwhile(move || if let Some(f) = made.borrow().as_ref() { meanwhile(f) }); }
+    { let (made, of) = (made.clone(), id.to_string()); sw::clock::meanwhile(move || if let Some(f) = made.borrow().as_ref().filter(|_| task(&of).s("stage") != "reviewing") { meanwhile(f) }); }
     for _ in 0..12 {
         flush();
         sw::runner::drain_jobs(&|job, jid, extra| { if job == "finish" && made.borrow().is_none() { *made.borrow_mut() = Some(lock(id)); } sw::jobs::run_job(job, jid, extra); flush(); });

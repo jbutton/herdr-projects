@@ -6,6 +6,7 @@ use super::review_brief::{parse_verdict, review_brief, Brief};
 use super::review_fallback::{reviewer_now, Cut};
 use super::review_screen::last_screen;
 use super::review_since::since;
+use super::review_stuck;
 use super::shared::{ms, review_until, timed_out};
 use crate::agents::{adapter, helpers::still_at_work, installed, sign_in, start, start_failed};
 use crate::clock::now;
@@ -31,13 +32,13 @@ use std::path::{Path, PathBuf};
 pub struct Plan { pub brief: Box<dyn Fn(&Obj, &Path) -> String>, pub own: Option<Own> }
 /// Such a verdict: how its file is read, the row while it runs, and its tab's name.
 pub struct Own { pub parse: fn(&str) -> Res<Obj>, pub doing: &'static str, pub tab: &'static str }
-fn sleep(ms: i64) { std::thread::sleep(std::time::Duration::from_millis(ms.max(0) as u64)); }
+fn sleep(ms: i64) { crate::clock::pause(ms.max(0) as u64); }
 #[allow(clippy::too_many_arguments)]
 pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, to_land: bool, ch: &Obj, check: &str, plan: Option<&Plan>) -> Res<Reviewed> {
-    // One that just took the review over says so on the row until the Watcher has a line of it.
+    // One that just took the review over, or was started again, says so on the row until the Watcher has a line of it.
     let mut t = g.set(|t| {
         let took = last_handover(t, "reviewer");
-        let keep = took.map(|h| t.s("msg") == handover_line(&h)).unwrap_or(false);
+        let keep = took.map(|h| t.s("msg") == handover_line(&h)).unwrap_or(false) || review_stuck::is_again(t.s("msg"));
         if !keep { t.put("msg", match plan { Some(Plan { own: Some(o), .. }) => o.doing, Some(_) => "The reviewer checks the plan", None => "Under review" }); }
         t.put("stage", "reviewing"); t.put("watch", Value::Null); t.put("waiting", Value::Null); t.put("reviewAt", now());
     })?;
@@ -82,6 +83,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
     let head = if to_land { change.map(|c| c.t("head")).unwrap_or_default() } else { String::new() };
     let mut pane_tab: Option<(String, String)> = None;
     let (mut error, mut review, mut auth, mut cut, mut ended): (String, Option<Obj>, bool, Option<Cut>, bool) = (String::new(), None, false, None, false);
+    let mut stuck: Option<&'static str> = None;
     let run = (|| -> Res<()> {
         installed::pre_trust(&rkind, &if t.b("root") { PathBuf::from(t.s("root")) } else { folder_of(t.s("id")) }, &folder, &who.access);
         close_reviewer(id); // a tab left over from an interrupted round
@@ -116,6 +118,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         let until = review_until(ch);
         let every = ms("HERDR_PROJECTS_POLL_MS", 3000);
         let (mut sent, mut sent_at, mut quiet_since, mut comp_at_send) = (false, 0i64, 0i64, Value::Null);
+        let mut watch = review_stuck::Watch::default();
         let mut waited: Vec<i64> = vec![]; // its own turn-end reports while its helpers were still at work
         // Its turn ended while helpers it started are still at work (agents/helpers.rs): their answers start it again.
         let helpers_at_work = |ev: Option<&Value>| { let w = why_stopped(&get(id).unwrap_or(t.clone()), "reviewer", ev); w.turn.as_ref().map(|x| x.error.is_empty()).unwrap_or(false) && still_at_work(&w.kind, w.turn.as_ref(), started_at) };
@@ -159,6 +162,12 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
             let blocked = a.as_ref().map(|a| a.s("agent_status") == "blocked").unwrap_or(false);
             if blocked && cur.s("stage") == "reviewing" { g.set(|t| { t.put("stage", "reviewneeds"); t.put("msg", "The reviewer shows a dialog: open it and answer"); })?; g.allow(&["reviewing"]); }
             else if !blocked && cur.s("stage") == "reviewneeds" { g.set(|t| { t.put("stage", "reviewing"); t.put("msg", "Under review"); })?; g.allow(&["reviewneeds"]); }
+            // Until its saved turn shows work, a reviewer that shows nothing or stands still is ended (review_stuck.rs).
+            let works = || reads.then(|| {
+                let s = Some(cur.t("reviewSession")).filter(|s| !s.is_empty()).or_else(|| adapter::find_session_but(&rkind, &folder, started_at, &tl, &was));
+                s.and_then(|s| installed::read_turn_of(&rkind, None, &s, &folder, false)).is_some_and(|t| review_stuck::shows_work(&t))
+            });
+            if let Some(why) = watch.look(&api, &pane, now(), blocked, sent, works) { stuck = Some(why); break; }
             let at_rest = a.as_ref().map(|a| a.s("agent_status") == "idle" || a.s("agent_status") == "done").unwrap_or(false);
             if !sent && at_rest {
                 match crate::submit::hand(&api, &pane, &brief) { Ok(m) => { crate::store::said_by::note_board(id, &brief); comp_at_send = a.as_ref().map(|a| a.at("completion_seq").clone()).unwrap_or(Value::Null); *mark_cell.borrow_mut() = m; sent = true; sent_at = now(); } Err(e) => { if !["agent_blocked", "agent_not_ready", crate::submit::gone::GONE].contains(&e.code.as_str()) { sent = true; sent_at = now(); } } }
@@ -197,8 +206,9 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
         if is_aborted(&e) { close_reviewer(id); if let Some((p, tb)) = &pane_tab { flow::tabs::close_reviewer_tab(&api, &json!({ "tab": tb, "pane": p })); } return Ok(Reviewed { aborted: true, ..Default::default() }); }
         error = crate::text::squash(&e.msg).chars().take(400).collect();
     }
+    if let Some(why) = stuck { let c = review_stuck::cut(why); error = c.error.clone(); cut = Some(c); }
     // No verdict: what is on its screen says what stopped it (a dialog herdr did not see as one), read before its tab closes.
-    let screen = match (&pane_tab, &review, &cut) { (Some((p, _)), None, None) => last_screen(&api, p), _ => String::new() };
+    let screen = match (&pane_tab, &review, cut.is_none() || stuck.is_some()) { (Some((p, _)), None, true) => last_screen(&api, p), _ => String::new() };
     // Put back anything the reviewer changed: what you approve is exactly what the agent committed. Not while you chat
     // with the agent: what changed may be its (flow/chat.rs), and the end of its turn decides.
     if to_land && !get(id).map(|c| crate::flow::chat::during(&c)).unwrap_or(false) && (flow::git::head_of(&folder) != head || !flow::git::dirty(&folder).is_empty()) { if git_out(&folder, &["reset", "--hard", &head]).is_ok() { let _ = git_out(&folder, &["clean", "-fd"]); } }
@@ -208,7 +218,7 @@ pub fn review_once(id: &str, g: &mut Guard, text: &str, change: Option<&Value>, 
     if review.is_none() && cut.is_some() {
         // Not a review: the task's count of reviews is put back, so the next try has this number.
         if let Err(e) = g.set(|t| { if plan.is_none() && t.i("reviewRound") == round { t.put("reviewRound", round - 1); } }) { if is_aborted(&e) { return Ok(Reviewed { aborted: true, ..Default::default() }); } }
-        return Ok(Reviewed { cut: true, error, auth, by, cut_by: cut, ..Default::default() });
+        return Ok(Reviewed { cut: true, error, auth, by, cut_by: cut, stuck: stuck.is_some(), screen, ..Default::default() });
     }
     let Some(mut rv) = review else { return Ok(Reviewed { error: if error.is_empty() { "no valid verdict".into() } else { error }, auth, by, ended, screen, ..Default::default() }) };
     if !matches!(plan, Some(Plan { own: Some(_), .. })) { gate::stamp(&mut rv, ch.s("review.mustFix")); }

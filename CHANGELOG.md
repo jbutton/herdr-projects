@@ -246,3 +246,8 @@ each. This copy makes no version tags yet, so the list is one section.
   words. A wake still in the queue when you send such words waits for that gap too. Turning autopilot on wakes it at
   once as before. ([#74](https://github.com/jbutton/herdr-projects/pull/74),
   [when it wakes](docs/autopilot.md#when-it-wakes))
+- A reviewer that never starts or freezes no longer holds a task until `review.timeout`: before its first work, an empty
+  screen for 90 seconds, or one whose words stand still for 5 minutes, ends it. It is started once more, then
+  `reviewer.fallback` reviews; no review round is counted, and the task's row says what happened.
+  ([#75](https://github.com/jbutton/herdr-projects/pull/75),
+  [a reviewer that never starts](docs/gate.md#a-reviewer-that-never-starts))
