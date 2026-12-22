@@ -31,11 +31,12 @@ impl Fake for FakeHerdr {
     /// A helper that is a language server (`helper: "lsp"`) has one of its own, 4, in a group of its own; one the agent
     /// started in a group of its own (`helper: "own"`) is 5, wired to the agent; `uv tool run` (`helper: "uv"`) runs
     /// its MCP server, 6, in the agent's group
-    fn kids(&self, pid: i64) -> Vec<i64> { let h = |v: &str| self.st.borrow().arr("panes").iter().any(|p| p.s("helper") == v); if pid == 2 && h("lsp") { vec![4] } else if pid == 2 && h("uv") { vec![6] } else if pid == 1 && h("own") { vec![5] } else if pid != 1 { vec![] } else if self.st.borrow().arr("panes").iter().any(|p| p.b("child") || p.b("wrapped")) { vec![3] } else { vec![2] } }
+    fn kids(&self, pid: i64) -> Vec<i64> { if let Some(t) = self.table() { return t.iter().filter(|(_, p)| p.i("up") == pid).filter_map(|(k, _)| k.parse().ok()).collect(); } let h = |v: &str| self.st.borrow().arr("panes").iter().any(|p| p.s("helper") == v); if pid == 2 && h("lsp") { vec![4] } else if pid == 2 && h("uv") { vec![6] } else if pid == 1 && h("own") { vec![5] } else if pid != 1 { vec![] } else if self.st.borrow().arr("panes").iter().any(|p| p.b("child") || p.b("wrapped")) { vec![3] } else { vec![2] } }
     fn wired_to(&self, pid: i64, group: &[i64]) -> Option<bool> { self.wiring(pid, group).wired() }
     /// 2 and 5 are wired to the agent (but 2 is a dev server, `tool`); 6 is not, its input being `/dev/null`; 3 streams to
     /// the terminal, or (`child` says) is wired to a file, closed, or cannot be looked at
     fn wiring(&self, pid: i64, _group: &[i64]) -> Wiring {
+        if self.table().is_some() { return Wiring::Elsewhere; }
         if (pid == 2 && !self.st.borrow().arr("panes").iter().any(|p| p.b("tool"))) || pid == 5 { return Wiring::Agent; }
         if pid == 6 { return Wiring::Elsewhere; }
         match self.st.borrow().arr("panes").iter().find(|p| p.b("child")).map(|p| p.t("child")).as_deref() { Some("file") => Wiring::Elsewhere, Some("closed") => Wiring::Closed, Some("unknown") => Wiring::Unknown, _ => Wiring::Terminal }
@@ -43,6 +44,7 @@ impl Fake for FakeHerdr {
     /// 2 is an MCP server, or a dev server the agent left running (`tool`); 3 a command; 4 a language server's own; 6
     /// the MCP server `uv tool run` runs
     fn command(&self, pid: i64) -> Option<String> {
+        if let Some(t) = self.table() { return t.at(&pid.to_string()).so("runs").map(String::from); }
         let tool = self.st.borrow().arr("panes").iter().any(|p| p.b("tool"));
         if let Some(c) = self.st.borrow().at("lines").so(&pid.to_string()) { return Some(c.into()); } // a test says what it runs
         match pid { 2 if tool => Some("node /srv/app/dev-server.js --port 3000".into()), 2 => Some("node /opt/mcp/server.js --stdio".into()), 6 => Some("/usr/bin/python3 /home/me/.cache/uv/archive-v0/x/bin/analytics-mcp".into()), 3 => Some("sleep 600".into()), 4 => Some("gopls telemetry".into()), 5 => Some("gopls".into()), _ => None }
@@ -54,16 +56,21 @@ impl Fake for FakeHerdr {
         for p in st["panes"].as_array_mut().unwrap() { if p.at("agent").i("pid") == pid { p["agent"] = Value::Null; } }
     }
     /// 2, 3 and 6 run until they are ended
-    fn alive(&self, pid: i64) -> Option<bool> { [2, 3, 6].contains(&pid).then(|| !self.st.borrow().arr("killed").contains(&json!(pid))) }
+    fn alive(&self, pid: i64) -> Option<bool> { if let Some(t) = self.table() { let k = pid.to_string(); let st = self.st.borrow(); return t.has(&k).then(|| !st.arr("killed").contains(&json!(pid)) && (pid != 1 || st.arr("panes").iter().any(|p| p.at("agent").is_object()))); } [2, 3, 6].contains(&pid).then(|| !self.st.borrow().arr("killed").contains(&json!(pid))) }
     /// The pids it answers for: those above, its agents' and its shells', which no real process has
-    fn stands_for(&self, pid: i64) -> bool { (1..=6).contains(&pid) || pid >= 4194400 }
+    fn stands_for(&self, pid: i64) -> bool { self.table().is_some_and(|t| t.has(&pid.to_string())) || (1..=6).contains(&pid) || pid >= 4194400 }
     /// When one of them began (`born`: a test gives its id to another process), and what they hold (`held`: pid to bytes)
-    fn born(&self, pid: i64) -> String { self.st.borrow().at("born").t(&pid.to_string()) }
+    fn born(&self, pid: i64) -> String { if let Some(t) = self.table() { return t.at(&pid.to_string()).t("born"); } self.st.borrow().at("born").t(&pid.to_string()) }
     fn held(&self) -> Vec<(i64, u64)> { self.st.borrow().at("held").as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?))).collect()).unwrap_or_default() }
+    /// The programs of this name in a made table that nobody asked about otherwise (`others`: name to pids)
+    fn programs(&self, name: &str) -> Vec<i64> { self.st.borrow().at("others").arr(name).iter().filter_map(|p| p.as_i64()).collect() }
     /// The herdr program cannot be found from here (`noProgram`): run where it is not on PATH nor anywhere usual.
     fn found(&self) -> bool { !self.st.borrow().b("noProgram") }
 }
 impl FakeHerdr {
+    /// A made process table (`table`: pid to `up`, the one it runs under, `born`, in milliseconds, and `runs`, its
+    /// command line), in place of the processes above. The agent is pid 1, which runs while a pane has an agent.
+    fn table(&self) -> Option<Obj> { self.st.borrow().at("table").as_object().cloned() }
     pub fn ws_out(st: &Value, w: &Value) -> Value {
         let mut o = json!({ "workspace_id": w.at("workspace_id"), "label": w.at("label"), "pane_count": st.arr("panes").iter().filter(|p| p.at("workspace_id") == w.at("workspace_id")).count() });
         if w.at("worktree").is_object() { o["worktree"] = w.at("worktree").clone(); }

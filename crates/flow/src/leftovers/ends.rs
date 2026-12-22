@@ -2,8 +2,10 @@
 //! by whose it is, for a stop (actions/stop_ends.rs) and a clean-up (land/cleanup_ends.rs) to end and an archive to
 //! name: what runs in its agent's terminal is the agent's, what runs in its other panes (yours, its reviewer's) is
 //! theirs, the board's own runs are left, the rest is the task's. Where herdr does not say what runs in its panes,
-//! nothing can be sorted (`unsaid`). What could not be ended, or was not the board's to end, is named for you to end.
-use super::procs::{end, in_folder, runs_under, started_in, this_program};
+//! nothing can be sorted (`unsaid`). The agent's own helpers are kept with it (helpers.rs). What
+//! could not be ended, or was not the board's to end, is named for you to end.
+use super::helpers::Helpers;
+use super::procs::{end, in_folder, runs_under, started_in, this_program, under_shared};
 use crate::herdr::busy::found;
 use crate::herdr::launched::{tree, Tree};
 use crate::herdr::Herdr;
@@ -68,10 +70,8 @@ pub struct Sorted {
 impl Sorted {
     /// Everything in its agent's terminal: the pane's own (its shell, the agent, its helpers) and what the agent launched.
     pub fn terminal(&self) -> Vec<i32> { self.tree.iter().flat_map(|tr| tr.own.iter().chain(&tr.launched)).map(|p| *p as i32).collect() }
-    /// What was started for it (its temporary folder is their `TMPDIR`) but runs out of its panes and of `not` now, in
-    /// words: not the board's to end. Nothing when herdr does not say what runs in its panes.
-    pub fn elsewhere(&self, t: &Obj, not: &[i32]) -> Vec<String> { self.elsewhere_pids(t, not).into_iter().map(found_where).collect() }
-    /// The same, as processes.
+    /// What was started for it (its temporary folder is their `TMPDIR`) but runs out of its panes and of `not` now: not
+    /// the board's to end. Nothing when herdr does not say what runs in its panes.
     pub fn elsewhere_pids(&self, t: &Obj, not: &[i32]) -> Vec<i32> {
         if self.unsaid.is_some() { return vec![]; }
         let terminal = self.terminal();
@@ -84,7 +84,7 @@ pub fn sort(t: &Obj, api: &Herdr, agent: &str, dirs: &[PathBuf]) -> Sorted { sor
 /// The same, with the tree of its agent's pane as `tree` reads it.
 pub fn sort_by(t: &Obj, api: &Herdr, dirs: &[PathBuf], tree: &dyn Fn(&str) -> Option<Tree>) -> Sorted {
     let link = t.at("link");
-    let none = || Tree { shell: None, own: vec![], launched: vec![] };
+    let none = Tree::default;
     let tr = match link.so("pane") { None => Some(none()), Some(p) => tree(p).or_else(|| gone(api, p).then(none)) };
     // what runs in the task's other panes (yours, its reviewer's) is theirs: under their shells. A space that is closed has none.
     let listed = match api.panes(link.so("workspace")) { Ok(ps) => Some(ps.iter().map(|p| p.t("pane_id")).collect::<Vec<_>>()), Err(e) if e.code == "workspace_not_found" => Some(vec![]), Err(_) => None };
@@ -99,7 +99,7 @@ pub fn sort_by(t: &Obj, api: &Herdr, dirs: &[PathBuf], tree: &dyn Fn(&str) -> Op
     for d in dirs {
         for p in in_folder(d) {
             if terminal.contains(&p) || s.loose.contains(&p) || s.theirs.contains(&p) || this_program(p) { continue; }
-            if runs_under(p, &theirs_under) { s.theirs.push(p); } else if !runs_under(p, &s.under) { s.loose.push(p); }
+            if under_shared(p) { s.loose.push(p); } else if runs_under(p, &theirs_under) { s.theirs.push(p); } else if !runs_under(p, &s.under) { s.loose.push(p); }
         }
     }
     s
@@ -109,7 +109,8 @@ pub fn sort_by(t: &Obj, api: &Herdr, dirs: &[PathBuf], tree: &dyn Fn(&str) -> Op
 /// program herdr sees there; None: no agent, so nothing in the pane is ended) and what runs from its folders in none of
 /// its panes. Where herdr does not say what runs in its panes, nothing in its folders is ended (the agent and your
 /// shells there could not be told apart): each is named instead. What was started for it and runs elsewhere is named.
-pub fn end_started(t: &Obj, api: &Herdr, agent: Option<&str>) -> (Ended, Sorted) {
+/// The agent's own helpers are neither: they end with it.
+pub fn end_started(t: &Obj, api: &Herdr, agent: Option<&str>) -> (Ended, Sorted, Helpers) {
     let mut out = Ended::default();
     let mut s = sort(t, api, agent.unwrap_or(""), &folders(t));
     let own = super::procs::own_line();
@@ -118,11 +119,14 @@ pub fn end_started(t: &Obj, api: &Herdr, agent: Option<&str>) -> (Ended, Sorted)
     if let Some(why) = s.unsaid {
         if s.tree.is_none() && agent.is_some() { out.left.push(format!("what runs in its agent's terminal, as {why}")); }
         let the_agent = |p: i32| agent.is_some_and(|a| !a.is_empty() && crate::herdr::procs::command(p as i64).and_then(|c| c.split_whitespace().next().map(|w| w.rsplit('/').next().unwrap_or(w) == a)).unwrap_or(false));
-        for p in loose.drain(..).filter(|p| !the_agent(*p)) { out.left.push(format!("{}, in its folders, not ended as {why}", found(p as i64))); }
+        for p in loose.drain(..).filter(|p| !the_agent(*p) && !crate::herdr::with_agent::shared(*p as i64)) { out.left.push(format!("{}, in its folders, not ended as {why}", found(p as i64))); }
     }
+    let away = s.elsewhere_pids(t, &loose);
+    let (helpers, rest) = Helpers::of(t, &s, loose.iter().chain(&away).copied().collect());
+    loose.retain(|p| rest.contains(p));
     let all: Vec<i32> = launched.iter().chain(&loose).copied().collect();
     out.end(&all);
-    out.left.extend(s.elsewhere(t, &all)); // started for the task, but out of its terminal and its folders now
+    out.left.extend(away.into_iter().filter(|p| rest.contains(p) && !all.contains(p) && crate::herdr::procs::running(*p as i64)).map(found_where)); // started for the task, but out of its terminal and its folders now
     s.loose = loose;
-    (out, s)
+    (out, s, helpers)
 }

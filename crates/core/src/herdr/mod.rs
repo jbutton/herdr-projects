@@ -15,5 +15,6 @@ pub mod procs;
 pub mod shell_ready;
 pub mod socket;
 pub mod turns;
+pub mod with_agent;
 pub use api::Herdr;
 pub use cli::HerdrError;

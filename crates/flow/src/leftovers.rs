@@ -8,6 +8,7 @@
 //! folder (a link in its place is taken away, never followed).
 pub mod builds;
 pub mod ends;
+pub mod helpers;
 pub mod orphans;
 pub mod procs;
 pub mod room;

@@ -276,3 +276,9 @@ each. This copy makes no version tags yet, so the list is one section.
   nothing is required, or GitHub does not say, it acts like `github`, which stays the default.
   ([#80](https://github.com/jbutton/herdr-projects/pull/80),
   [only the required checks](docs/how-work-gets-done.md#only-the-required-checks))
+- What an agent's program starts with itself (Codex's runtime helpers, its MCP servers) ends with the agent, after a
+  clean-up and after an archive, where it was left running and named under `Still running, end it yourself`. A stop
+  keeps it with the agent. A program started later, such as a dev server, is ended or named as before. The app server
+  that all Codex agents share is ended only when no other Codex runs, so a task that ends or stops no longer cuts off
+  the others. ([#81](https://github.com/jbutton/herdr-projects/pull/81),
+  [what it left running](docs/disk-space.md#what-it-left-running))

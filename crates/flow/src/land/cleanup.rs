@@ -5,6 +5,7 @@
 //! open until its end: whatever it was looked at is looked at again right before anything is removed. A clean-up put
 //! off because the space was in use says so (`retry`), and the housekeeping pass tries again; `since` is what the
 //! attempt before saw, so nothing that happened in between is missed. What keeps it in use is said in words (in_use.rs).
+//! The agent's own helpers are ended last, once its space is closed (cleanup_ends.rs).
 use crate::agents::installed::read_turn_of;
 use crate::clock::now;
 use crate::flow;
@@ -13,7 +14,7 @@ use crate::herdr::cli::{args, current_socket, same_socket, socket_exists};
 use crate::herdr::Herdr;
 use crate::json::*;
 use super::in_use::{self, InUse, Why};
-use crate::leftovers::ends::Ended;
+use crate::leftovers::{ends::Ended, helpers::Helpers};
 use crate::runner::{claim, release, sh};
 use crate::store::marks::tilde;
 use crate::store::repos::{cwd_of, folder_of, git_out};
@@ -34,6 +35,13 @@ fn settle_ms() -> i64 { std::env::var("HERDR_PROJECTS_SETTLE_MS").ok().and_then(
 #[derive(Clone, Copy)]
 struct AgentNow { busy: bool, unknown: bool, why: Why }
 pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
+    let helpers = RefCell::default();
+    let mut c = clean(t, o, &helpers);
+    if !c.retry { c.ends.left.extend(helpers.take().end()); } // put off: its space is open, and they stay with the agent
+    c
+}
+/// `helpers`: the agent's own, as they are found once nothing keeps its space in use.
+fn clean(t: &Task, o: Opts, helpers: &RefCell<Helpers>) -> Cleanup {
     let root = folder_of(t.s("id"));
     let link = t.at("link");
     let sock = link.t("socket");
@@ -129,6 +137,7 @@ pub fn cleanup_with(t: &Task, o: Opts) -> Cleanup {
     // Its session is not there to ask (herdr is down, or gone): whether its agent works is unknown: nothing is touched.
     if still && api.is_none() && !sock.is_empty() && (link.b("pane") || link.b("workspace")) { return later(vec![format!("{} (its herdr session cannot be reached)", tilde(&cwd_of(t).display().to_string()))]); }
     if in_use() { return used(); }
+    *helpers.borrow_mut() = super::cleanup_ends::helpers(t);
     let moved = || tip_of() != tip || o.still.map(|f| !f()).unwrap_or(false);
     // Nothing on the branch that your checkout or the commit it started from does not already have.
     let landed = || tip.is_empty() || ["HEAD", t.s("baseSha"), t.s("from")].iter().filter(|r| !r.is_empty()).any(|r| git_out(&root, &["merge-base", "--is-ancestor", &tip, r]).is_ok());
