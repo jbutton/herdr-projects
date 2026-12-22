@@ -85,6 +85,8 @@ pub fn carry_words(ls: &Value, raised: bool, t: &Obj) -> String {
     let go = if !raised { "The human said to carry on" } else if setting_for(t, ls.s("limit")) == "allow" { "The human allowed extra usage for this task" } else { "The usage window has reset" };
     format!("The board stopped you, not the human, because {why}: not because of anything you did.{} {go}: continue the task where you left off.", crate::stop_hold::yours::ended_words(t))
 }
+/// A queued task that waits while another goes first on an old reading (first.rs).
+pub const FIRST_LINE: &str = "waiting for a new usage reading: the last one is old, so one task goes first";
 /// A queued task held back for extra usage: what it waits for. `by`: the setting that said `setting`.
 pub fn start_line(kind: &str, resets: i64, you: bool, setting: &str, by: &str, now: i64) -> String {
     if !you { return format!("waiting for the usage window: resets {}", hm(resets, now)); }

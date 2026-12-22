@@ -1,7 +1,7 @@
 //! Who the Coordinator is: the agent kind, model and effort chosen for it, and whether it can run here.
 use super::state::get;
 use crate::agents::installed::installed;
-use crate::agents::start::{effort_for, role_of};
+use crate::agents::start::{effort_for, model_on_resume, role_of};
 use crate::err::Res;
 use crate::json::*;
 use super::co::Co;
@@ -22,6 +22,15 @@ fn choice_with(scope: &Scope) -> Option<Obj> {
     let mut c = obj(json!({ "kind": who.kind, "model": who.model, "effort": effort_for(&who.kind, &who.model, &who.effort) }));
     extra(&mut c, who.fast, &who.access);
     Some(c)
+}
+/// What a restart runs on: what ran (`run`), on the model `coordinator.agent` names now for the same program, or on none
+/// where it names none. One picked for a single use keeps its own, and so does a program that takes no model as it
+/// reopens a conversation.
+pub fn on_model_now(co: &Co, run: &Obj) -> Obj {
+    let mut out = run.clone();
+    if run.b("oneOff") || !model_on_resume(run.s("kind")) { return out; }
+    if let Some(c) = choice_of(co).filter(|c| c.s("kind") == run.s("kind")) { out.put("model", c.t("model")); }
+    out
 }
 /// Fast mode and asking first are part of who it is only where they are not the usual.
 fn extra(c: &mut Obj, fast: bool, access: &str) { if fast { c.put("fast", true); } if !access.is_empty() && access != "full" { c.put("access", access); } }

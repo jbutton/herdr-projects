@@ -108,6 +108,9 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             if st["panes"][pi]["agent"].b("silent") { let a = &mut st["panes"][pi]["agent"]; a["screen"] = json!(format!("{}{typed}\n", a.s("screen"))); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
             // Its own start-up screen (held_screen): the text is lost, its enter picks the first choice, the counters move.
             if st["panes"][pi]["agent"].b("held") { arr(&mut st["panes"][pi]["agent"], "lost").push(json!(typed)); F::bump(&mut st, pi, "done", true); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
+            // Still starting: the text is lost, and what you type a moment later (`instead`) starts the turn.
+            let instead = st["panes"][pi]["agent"]["instead"].take();
+            let typed = if instead.is_string() { arr(&mut st["panes"][pi]["agent"], "lost").push(json!(typed)); text_of(&instead) } else { typed };
             let box_ = st["panes"][pi]["agent"].at("box").clone();
             let text = if box_.is_string() { format!("{}\n{typed}", text_of(&box_)) } else { typed };
             if st["panes"][pi]["agent"].i("boot") > 0 || st.i("swallow") > 0 {

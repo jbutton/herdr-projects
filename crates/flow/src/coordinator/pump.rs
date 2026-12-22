@@ -8,7 +8,7 @@ use super::co::Co;
 use super::rules::rules_of;
 use super::rules_place::{intro_line_of, put_rules};
 use super::state::{change, dir_of, get, home, pumping};
-use super::who::{choice_of, OFF_WORDS};
+use super::who::{choice_of, on_model_now, OFF_WORDS};
 use crate::agents::continued::newest;
 use crate::agents::{adapter, installed, start, start_failed};
 use crate::clock::now;
@@ -180,10 +180,12 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
             taken.insert(w.t("at"));
             // Its conversation is known before its terminal goes: a restart reopens it.
             if w.s("what") != "open" { if c.b("run") { active(co, &c); c = get(co).unwrap_or(c); } close_place(&api, &c); }
+            let again = if w.s("what") == "restart" { c.o("run").map(|r| on_model_now(co, r)) } else { None };
             let _ = change(co, |c| {
                 if c.at("want").at("at") == w.at("at") { c.put("want", Value::Null); }
                 if w.s("what") == "open" { return true; }
                 nowhere(c);
+                if let Some(r) = &again { c.put("run", r.clone()); }
                 if w.s("what") == "new" { for (k, v) in obj(json!({ "run": null, "pick": w.at("pick"), "session": null, "transcript": null, "seen": null, "intro": false, "last": "", "where": [], "mark": null })) { c.insert(k, v); } }
                 true
             })?;

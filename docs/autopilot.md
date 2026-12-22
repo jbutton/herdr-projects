@@ -243,7 +243,9 @@ would start it.
 A turn that a wake started is autopilot's until a message of yours goes in: what follows is on your word. That is
 also a message you type into its tab while it works on the wake (Claude Code queues it) or once it waits at its prompt:
 the board reads the coordinator's saved conversation on past the wake's own message, and from your message on, what
-it runs is checked as yours (a `coordinator restart` you said yes to goes through). The wake still counts. Words that
+it runs is checked as yours (a `coordinator restart` you said yes to goes through). The wake still counts. A wake
+typed in while the coordinator's program was still starting can be lost. When a message of yours is in the conversation
+after it and the wake is not, the turn is yours: that wake does not count, and its reasons go into the next one. Words that
 start with `Autopilot:` are never yours, also when Claude Code files a wake it queued as a person's. In autopilot's
 turn only these commands go through. Everything else (a merge, a gate override, editing or renaming a task,
 `set`, automations, repos, a message to another coordinator) is refused, with the rule and, where there is one, the

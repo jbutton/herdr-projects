@@ -3,10 +3,12 @@
 //! first agent on `worker.fallback` not passed over for extra usage (its own program's setting) starts instead (a
 //! hand-over before it began); else it stays in the queue, holding no slot, as "waiting for the usage
 //! window: resets 17:00", and starts by itself once that has passed. Under `defer` a window used up (`hard`) holds it
-//! back the same way. Under `ask`, or with its reset not known, it waits
+//! back the same way. On a reading too old to go by, one task starts and the rest wait for what it reads (first.rs).
+//! Under `ask`, or with its reset not known, it waits
 //! for you (`usageWait.you`), and a retry starts it anyway, with leave for this episode (`extraOk`).
 use super::stop::{fallback_for, why};
-use super::words::{said_for, start_line};
+use super::words::{said_for, setting_for, start_line, FIRST_LINE};
+use super::first::{goes, put_first};
 use crate::actions::shared::{say, Said};
 use crate::clock::now;
 use crate::err::Res;
@@ -43,16 +45,21 @@ pub fn held(w: &Obj) -> bool {
     // program would end at once. One that waits for its window already goes before that reset only on a reading with
     // room in both windows (a reset bought early), never on one that leaves a window out.
     let was = w.at("usageWait");
-    let early = was.is_object() && !was.b("you") && was.s("agent") == kind && was.i("resets") > at && !n.room();
+    let early = was.is_object() && !was.b("you") && was.s("agent") == kind && was.i("resets") > at && !n.old && !n.room();
     let own = (n.extra && !extra_ok(w, &kind, &n, at)) || (s == "defer" && n.hard && n.resets > at);
     let over = own || (s == "defer" && early);
-    let hold = s != "allow" && READ.contains(&kind.as_str()) && over && !crate::chat_only::is_chat(w);
+    let asked = s != "allow" && READ.contains(&kind.as_str()) && !crate::chat_only::is_chat(w);
+    // An old reading: another task went first, and this one waits for what that one reads.
+    let behind = asked && !over && n.old && !extra_ok(w, &kind, &n, at) && !goes(&kind, &id, at);
+    let hold = asked && (over || behind);
     if !hold {
         if w.b("usageWait") { let _ = update(&id, |t| { t.del("usageWait"); t.put("msg", ""); Ok(Change::Write) }); }
         return false;
     }
-    if s == "defer" {
-        if let Some(next) = fallback_for(w, at) {
+    if s == "defer" && !behind {
+        // A fallback whose own reading is old takes one task first too.
+        let free = |a: &String| { let k = agent_of(a).kind; setting_for(w, &k) == "allow" || goes(&k, &id, at) };
+        if let Some(next) = fallback_for(w, at).filter(free) {
             let because = why(&kind, &n);
             let k = agent_of(&next).kind;
             let _ = update(&id, |t| {
@@ -68,9 +75,9 @@ pub fn held(w: &Obj) -> bool {
     }
     // Held only because a reading before its reset leaves a window out: it goes on waiting for the reset it was told,
     // at every pass (that reading knows no reset, and would turn the wait into one for you, let go at the next pass).
-    let (resets, window) = if own { (n.resets, n.since) } else { (was.i("resets"), was.i("window")) };
-    let you = s == "ask" || resets == 0;
-    let line = start_line(&kind, resets, you, &s, &by, at);
+    let (resets, window) = if own { (n.resets, n.since) } else if was.s("agent") == kind { (was.i("resets"), was.i("window")) } else { (0, 0) };
+    let you = !behind && (s == "ask" || resets == 0);
+    let line = if behind { FIRST_LINE.to_string() } else { start_line(&kind, resets, you, &s, &by, at) };
     let since = if was.s("agent") == kind { was.i("at") } else { at };
     let wait = json!({ "agent": kind, "resets": resets, "you": you, "window": window, "at": since });
     if tidy(wait.clone()) != *w.at("usageWait") || w.s("msg") != line {
@@ -85,6 +92,7 @@ pub fn start_anyway(id: &str) -> Res<Said> {
     if !start_waits(&cur) { crate::fail!("{cid} is not held back for extra usage."); }
     let kind = kind_of(&cur);
     let n = now_of(&kind, now());
+    put_first(&kind, &cid, now());
     let t = update(&cid, |t| {
         t.put("extraOk", json!({ "agent": kind, "window": n.since, "resets": n.resets, "at": now() }));
         t.del("usageWait"); t.put("msg", "");
