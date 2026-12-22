@@ -229,3 +229,5 @@ each. This copy makes no version tags yet, so the list is one section.
   shown is not everything. Before, they were cut without a word. The same for a plan's review, the look at a question's
   options and the comparison of attempts. ([#70](https://github.com/jbutton/herdr-projects/pull/70),
   [how work gets done](docs/how-work-gets-done.md#the-finish-line))
+- Claude takes `claude-opus-5-6` and `claude-sonnet-5-6`: a setting that names one is no longer refused.
+  ([#71](https://github.com/jbutton/herdr-projects/pull/71))
