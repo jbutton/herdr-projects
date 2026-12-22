@@ -82,6 +82,8 @@ pub fn flows_state(t: &Obj, root: &Path, base: &str, head: &str) -> Flows {
 /// Asked of GitHub; where it cannot say, nothing is added here.
 pub fn required(root: &Path, base: &str) -> Vec<String> { required_said(root, base).0 }
 /// The same, and whether GitHub answered for both: only then is a check not named here known to be optional.
+/// The branch itself is asked, not its `/protection`: that one is a 404 where only rulesets protect the branch (and for
+/// a token that is no admin's), while the branch answers with an empty list.
 pub fn required_said(root: &Path, base: &str) -> (Vec<String>, bool) {
     if base.is_empty() { return (vec![], false); }
     let (mut out, mut said): (Vec<String>, bool) = (vec![], true);

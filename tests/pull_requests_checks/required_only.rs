@@ -101,6 +101,15 @@ fn with_nothing_required_or_where_github_cannot_say_every_check_counts() {
 }
 
 #[test]
+fn checks_required_by_a_ruleset_alone_or_by_classic_protection_alone_are_the_only_ones_that_count() {
+    for by in ["ruleset", "classic"] {
+        let w = world();
+        let (id, _) = approved(&w, |head| { let mut s = with(json!([check("build", "SUCCESS"), check("slow", ""), check("lint", "FAILURE")]))(head); s["requiredBy"] = json!(by); s });
+        landed(&w, &id);
+    }
+}
+
+#[test]
 fn set_while_the_merge_waits_for_an_optional_check_it_waits_for_it_no_longer_even_gone_from_the_list() {
     let w = pr_world(json!({}));
     let (id, head) = approved(&w, with(json!([check("build", "SUCCESS"), check("slow", "")])));
