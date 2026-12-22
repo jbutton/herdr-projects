@@ -2,9 +2,10 @@
 //! never taken for "none". GitHub Actions: each workflow of the branch that runs for this pull request (triggers.rs
 //! decides it as GitHub does: its events, branches, paths and types) must have its newest run on the commit, finished and
 //! passed; a run waits for all of its jobs, every member of a matrix too. One that may not run on this commit (its
-//! types) is waited for a short while only, and none at all where the repo has GitHub Actions turned off. Each check the branch it merges into
-//! requires (its protection, its rulesets) must be listed. An outside CI, with nothing listed: checks of its own on
-//! the branch it merges into or on the repo's other pull requests. Used by checks.rs.
+//! types) is waited for a short while only, one disabled on GitHub not at all, and none where the repo has GitHub
+//! Actions turned off. Each check the branch it merges into requires (its protection, its rulesets) must be listed. An
+//! outside CI, with nothing listed: checks of its own on the branch it merges into or on the repo's other pull
+//! requests. Used by checks.rs and finish/check_again.rs.
 use super::triggers::{parse, runs_for, Flow, Pr, Runs};
 use crate::clock::now;
 use crate::flow::git::{gh, CHECK_BAD, CHECK_GOOD};
@@ -40,23 +41,34 @@ pub fn actions_off(root: &Path) -> bool {
     let r = gh(&["api", "repos/{owner}/{repo}/actions/permissions", "--jq", ".enabled"], root, 30000);
     r.status == 0 && r.stdout.trim() == "false"
 }
+/// The files of the repo's workflows that are disabled on GitHub (by hand, for want of activity, in a fork): they start
+/// no run. None where GitHub does not say, so that nothing merges unchecked for it.
+pub fn disabled(root: &Path) -> Vec<String> {
+    let r = super::readable::every_page(root, "repos/{owner}/{repo}/actions/workflows?per_page=100", ".workflows[] | [.path, .state] | @tsv");
+    if r.status != 0 { return vec![]; }
+    r.stdout.lines().filter_map(|l| l.split_once('\t')).filter(|(_, state)| state.starts_with("disabled")).map(|(path, _)| path.to_string()).collect()
+}
 /// Each workflow that runs for it, against its newest run on this commit (what an older run said does not count,
 /// readable.rs): none yet, or one not finished, is waited for (by the workflow's name); one that finished and failed is
 /// a failed check. GitHub not answering: all of them are waited for. One that may not run on this commit and has no run
 /// is waited for only `MAYBE_MS` since the board began waiting (where GitHub gave the commit's runs: not given, it is
-/// waited for as the others are).
+/// waited for as the others are), and one disabled on GitHub that has no run there is not waited for.
 pub fn flows_state(t: &Obj, root: &Path, base: &str, head: &str) -> Flows {
     let flows = flows_for(t, base);
     if flows.is_empty() || actions_off(root) { return Flows::default(); }
     let runs = super::readable::runs(root, head);
-    let given_up = runs.is_ok() && waited_past(t, head, MAYBE_MS);
+    let runs_known = runs.is_ok();
+    let given_up = runs_known && waited_past(t, head, MAYBE_MS);
     let runs = runs.unwrap_or_default();
+    // Asked once, and only when a workflow has no run.
+    let mut off: Option<Vec<String>> = None;
     let mut out = Flows::default();
     for (file, flow, how) in flows {
         let all: Vec<&super::readable::Run> = runs.iter().filter(|x| x.path.split('@').next() == Some(file.as_str())).collect();
         // Its newest run decides: an older one cancelled for it, failed or still going says nothing (#781).
         let mine: Vec<&super::readable::Run> = all.iter().copied().filter(|x| !x.superseded(&all)).collect();
         if mine.is_empty() && how == Runs::Maybe && given_up { continue; }
+        if mine.is_empty() && runs_known && off.get_or_insert_with(|| disabled(root)).contains(&file) { continue; }
         let up = |s: &str| s.to_uppercase();
         if let Some(bad) = mine.iter().find(|x| up(&x.status) == "COMPLETED" && CHECK_BAD.contains(&up(&x.conclusion).as_str())) {
             out.failed.push(json!({ "name": flow.name, "conclusion": up(&bad.conclusion), "detailsUrl": bad.url }));

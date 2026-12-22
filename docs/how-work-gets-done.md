@@ -354,6 +354,8 @@ Each check is counted once, a workflow for its jobs until GitHub lists them. `de
   check still to pass). The workflows are `.github/workflows`, their triggers read as GitHub reads them: `push` and
   `pull_request`, their `branches` against the branch, `paths` against the files the pull request changes, `types`.
 - A workflow that cannot run for it (only for other paths, only into another branch, only on tags) is not waited for.
+- A workflow disabled on GitHub (by hand, or by GitHub for want of activity) is not waited for either, unless it already
+  has a run on the commit. Where GitHub does not say which are disabled, each is waited for.
 - Each check the target branch requires (its protection or rulesets) must be listed and pass. A check listed on the
   commit before and gone from the list now has not passed.
 - With nothing listed at all, the task says `Waiting for GitHub checks to start` where an outside CI reports in the repo

@@ -75,6 +75,11 @@ fn without_github_guarding_the_merge_or_with_the_commit_gone_from_the_branch_eve
     // GitHub Actions turned off for the repo: its workflow never runs there (#416)
     w.gh_says(json!({ "actionsOff": true }));
     assert!(!choose(&t, &ch, full, t.s("worktree"), &w.root).short());
+    // that workflow alone disabled on GitHub: the same; another one disabled says nothing of it
+    w.gh_says(json!({ "workflows": [[CI, "disabled_manually"]] }));
+    assert!(!choose(&t, &ch, full, t.s("worktree"), &w.root).short());
+    w.gh_says(json!({ "workflows": [[CI, "active"], [".github/workflows/old.yml", "disabled_manually"]] }));
+    assert!(choose(&t, &ch, full, t.s("worktree"), &w.root).short());
     w.gh_says(json!({}));
     git(&tree, &["commit", "-q", "--allow-empty", "-m", "elsewhere"]);
     let gone = git(&tree, &["rev-parse", "HEAD"]);
