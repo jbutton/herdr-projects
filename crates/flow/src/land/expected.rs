@@ -6,7 +6,7 @@
 //! Actions turned off. Each check the branch it merges into requires (its protection, its rulesets) must be listed. An
 //! outside CI, with nothing listed: checks of its own on the branch it merges into or on the repo's other pull
 //! requests. Used by checks.rs and finish/check_again.rs.
-use super::triggers::{parse, runs_for, Flow, Pr, Runs};
+use super::triggers::{by_event, parse, Flow, Pr, Runs};
 use crate::clock::now;
 use crate::flow::git::{gh, CHECK_BAD, CHECK_GOOD};
 use crate::json::*;
@@ -20,13 +20,17 @@ fn tree_of(t: &Obj) -> PathBuf { if t.b("worktree") { PathBuf::from(t.s("worktre
 /// The workflows in the task's worktree that run for this pull request, each with its file (`.github/workflows/…`) and
 /// whether it runs on every head of it or only maybe.
 pub fn flows_for(t: &Obj, base: &str) -> Vec<(String, Flow, Runs)> {
+    flows_by_event(t, base).into_iter().map(|(f, w, on)| (f, w, on.into_iter().map(|(_, r)| r).max().unwrap_or(Runs::Never))).filter(|(_, _, r)| *r != Runs::Never).collect()
+}
+/// Every workflow in the task's worktree, with each of its events and whether that one runs it for this pull request.
+pub fn flows_by_event(t: &Obj, base: &str) -> Vec<(String, Flow, Vec<(String, Runs)>)> {
     let tree = tree_of(t);
     let Ok(dir) = std::fs::read_dir(tree.join(".github").join("workflows")) else { return vec![] };
     let files = git_out(&tree, &["diff", "--name-only", &format!("origin/{base}...HEAD")]).ok().map(|o| o.lines().map(String::from).collect());
     let pr = Pr { base, branch: t.s("branch"), files };
-    let mut out: Vec<(String, Flow, Runs)> = dir.flatten().filter(|e| e.path().extension().map(|x| x == "yml" || x == "yaml").unwrap_or(false))
+    let mut out: Vec<(String, Flow, Vec<(String, Runs)>)> = dir.flatten().filter(|e| e.path().extension().map(|x| x == "yml" || x == "yaml").unwrap_or(false))
         .filter_map(|e| { let f = e.file_name().to_string_lossy().to_string(); std::fs::read_to_string(e.path()).ok().map(|y| (format!(".github/workflows/{f}"), parse(&f, &y))) })
-        .map(|(f, w)| { let r = runs_for(&w, &pr); (f, w, r) }).filter(|(_, _, r)| *r != Runs::Never).collect();
+        .map(|(f, w)| { let on = by_event(&w, &pr); (f, w, on) }).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -64,7 +68,7 @@ pub fn flows_state(t: &Obj, root: &Path, base: &str, head: &str) -> Flows {
     let mut off: Option<Vec<String>> = None;
     let mut out = Flows::default();
     for (file, flow, how) in flows {
-        let all: Vec<&super::readable::Run> = runs.iter().filter(|x| x.path.split('@').next() == Some(file.as_str())).collect();
+        let all: Vec<&super::readable::Run> = runs.iter().filter(|x| x.file() == file).collect();
         // Its newest run decides: an older one cancelled for it, failed or still going says nothing (#781).
         let mine: Vec<&super::readable::Run> = all.iter().copied().filter(|x| !x.superseded(&all)).collect();
         if mine.is_empty() && how == Runs::Maybe && given_up { continue; }

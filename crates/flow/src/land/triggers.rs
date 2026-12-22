@@ -85,19 +85,21 @@ fn on_head(types: Option<&Vec<String>>) -> Runs {
     if has("opened") && has("synchronize") { Runs::Always }
     else if ["opened", "synchronize", "reopened", "ready_for_review"].iter().any(|e| has(e)) { Runs::Maybe } else { Runs::Never }
 }
-/// Does this workflow run for the pull request (or for the pushes to its branch)?
-pub fn runs_for(flow: &Flow, pr: &Pr) -> Runs {
-    flow.on.iter().map(|(event, f)| match event.as_str() {
+/// Does this workflow run for the pull request (or for the pushes to its branch), by each event that starts it: one that
+/// runs for the push and for the pull request runs twice on a commit.
+pub fn by_event(flow: &Flow, pr: &Pr) -> Vec<(String, Runs)> {
+    flow.on.iter().map(|(event, f)| (event.clone(), match event.as_str() {
         "pull_request" | "pull_request_target" if branch_ok(f, pr.base) && paths_ok(f, &pr.files) => on_head(get(f, "types")),
         "push" if (get(f, "branches").is_some() || get(f, "branches-ignore").is_some() || (get(f, "tags").is_none() && get(f, "tags-ignore").is_none()))
             && branch_ok(f, pr.branch) && paths_ok(f, &pr.files) => Runs::Always,
         _ => Runs::Never,
-    }).max().unwrap_or(Runs::Never)
+    })).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn runs_for(f: &Flow, p: &Pr) -> Runs { by_event(f, p).into_iter().map(|(_, r)| r).max().unwrap_or(Runs::Never) }
     fn runs(f: &Flow, p: &Pr) -> bool { runs_for(f, p) != Runs::Never }
     fn pr(files: &[&str]) -> Pr<'static> { Pr { base: "main", branch: "work/1-x", files: Some(files.iter().map(|s| s.to_string()).collect()) } }
     #[test]

@@ -3,10 +3,11 @@
 //! agent with each failing check's name and the end of its log, as a failed check of the board's own does, within
 //! `review.rounds`, then waits for you; passed, or none at all, it merges (none listed where checks are coming is
 //! waited for, and so is one that is gone from the list, or a workflow's run not through: judge). `approve --anyway` merges without them.
-//! With `merge.checks required` only the checks the branch requires are looked at (counted.rs).
+//! With `merge.checks required` only the checks the branch requires are looked at (counted.rs), every run of them
+//! (every_run.rs), and a merge GitHub refuses while one still runs goes on waiting (refused).
 //! A token that may not read GitHub's list of them (a fine-grained one) has them read from GitHub Actions and commit
 //! statuses (readable.rs); what it cannot read is said on the task, never asked of you as a login.
-use super::{counted::{counted, Counted}, expected, readable};
+use super::{counted::{counted, Counted}, every_run, expected, readable};
 use super::merge::{fail, no_fix};
 use crate::clock::now;
 use crate::err::Res;
@@ -80,7 +81,7 @@ pub struct Judged { pub look: Look, pub flows: Vec<String>, pub unread: Vec<Stri
 /// repo, or the pull request had checks before (`prChecksSeen`). Read without the Checks permission (readable.rs),
 /// another app's check is never listed: a required check not listed is waited for while anything readable is still out, then it is one that could not be read, not one to wait for.
 /// Where only the required checks count (counted.rs), a workflow is waited for only while it may still bring one that
-/// was not found read blind, and its failure stops nothing.
+/// was not found read blind, and its failure stops nothing; a run that is still to list a required one is waited for.
 pub fn judge(t: &Obj, head: &str, read: &readable::Read, counts: &Counted, root: &Path, base: &str) -> Judged {
     let (listed, blind, limited) = (&counts.checks[..], !read.unread.is_empty(), !counts.only.is_empty());
     let look = sort(listed);
@@ -88,7 +89,7 @@ pub fn judge(t: &Obj, head: &str, read: &readable::Read, counts: &Counted, root:
     let mut flows = if limited && (!blind || counts.not_listed().is_empty()) { expected::Flows::default() } else { expected::flows_state(t, root, base, head) };
     if !limited && !flows.failed.is_empty() { return Judged { look: Look::Failed(flows.failed), flows: vec![], unread: vec![] }; }
     let names: Vec<String> = listed.iter().map(name).collect();
-    let mut wait = if limited { vec![] } else { missing(t, head, read.via(), listed) };
+    let mut wait = if limited { every_run::to_come(t, root, base, head, read, &counts.only) } else { missing(t, head, read.via(), listed) };
     let required: Vec<String> = if limited { counts.not_listed() } else { expected::required(root, base) }.into_iter().filter(|n| !names.contains(n) && !wait.contains(n)).collect();
     let mut unread = vec![];
     // Read blind, a required check waits beside the workflows (by name, not as one seen listed), so that what is
@@ -159,6 +160,44 @@ pub fn failed_on(t: &Obj) -> Option<String> {
 /// The board has waited for GitHub's checks longer than `check.timeout`.
 pub fn overdue(t: &Obj) -> bool { let l = ms(&setting_text("check.timeout", Some(t))); l > 0 && now() - t.at("checksWait").i("since") >= l }
 
+/// The merge waits for GitHub's checks: `checks` and the workflows `flows`, by name, `listed` being those that count.
+/// Past `check.timeout` it waits for you instead.
+fn wait_on(id: &str, g: &mut Guard, t: &Task, read: &readable::Read, listed: &[Value], checks: &[String], flows: &[String]) -> Res<()> {
+    let (pr, head) = (t.t("pr"), read.view.t("headRefOid"));
+    let names = unique(checks.iter().chain(flows).cloned());
+    // One wait per approval and commit: it counts from when the board first found them running.
+    let (w, approved) = (t.at("checksWait"), t.at("mergeIntent").i("approvedAt"));
+    let since = if w.s("head") == head && w.i("for") == approved { w.i("since") } else { now() };
+    let stuck = { let mut x = t.clone(); x.put("checksWait", json!({ "since": since })); overdue(&x) };
+    if stuck {
+        g.set(|t| { t.put("checksWait", Value::Null); t.put("autoMerge", false); t.put("autoMergeLocal", false); })?;
+        let timeout = setting_text("check.timeout", Some(t));
+        let which = if names.is_empty() { "none has started (an outside CI reports in this repo: on the branch it merges into, or on its other pull requests)".to_string() } else { names.join(", ") };
+        fail(g, "GitHub's checks did not finish", &format!("Pull request: {pr}\nStill not finished after {timeout} (check.timeout): {which}\n\nNothing was merged."),
+            &format!("Look at the pull request's checks on GitHub (gh pr checks {pr}): one may be stuck, or wait for a runner. Approve again to wait for them again, or merge without them: herdr-projects approve {id} --anyway."), no_fix())?;
+        return Ok(());
+    }
+    let msg = waiting_words(listed, checks, flows);
+    let d = g.set(|t| { t.put("failure", Value::Null); t.put("autoMerge", true); t.put("autoMergeLocal", true); let seen = unique(known(t, &head, read.via()).into_iter().chain(listed.iter().map(name))); t.put("checksWait", json!({ "since": since, "head": head, "via": read.via(), "for": approved, "names": checks, "flows": flows, "seen": seen })); t.put("msg", msg.clone()); })?;
+    flow::sidebar::tell_sidebar(&d);
+    Ok(())
+}
+/// GitHub refused the merge (`said`): with `merge.checks required`, whether that is for a required check still running,
+/// by the list read again since (`read`) or by GitHub's own words. The merge then goes on waiting, within the same
+/// `check.timeout`. A check that failed, or changes asked for, is no such wait.
+pub(super) fn refused(id: &str, g: &mut Guard, t: &Task, root: &Path, read: &readable::Read, counts: &Counted, said: &str) -> Res<bool> {
+    let v = &read.view;
+    if setting_text("merge.checks", Some(t)) != "required" || v.s("reviewDecision") == "CHANGES_REQUESTED" || matches!(sort(&counts.checks), Look::Failed(_)) { return Ok(false); }
+    let (mut names, mut flows) = (every_run::said_running(said, &counts.only), vec![]);
+    if !counts.only.is_empty() && v.b("headRefOid") && read.fault.is_empty() {
+        let base = if v.b("baseRefName") { v.t("baseRefName") } else { crate::sync::main_branch(root, t) };
+        let j = judge(t, v.s("headRefOid"), read, counts, root, &base);
+        if let Look::Running(r) = j.look { names = Some(r); flows = j.flows; }
+    }
+    let Some(names) = names else { return Ok(false) };
+    wait_on(id, g, t, read, &counts.checks, &names, &flows)?;
+    Ok(true)
+}
 /// Asked by the land step right before a pull request merges. True: it may merge now. False: it waits for the
 /// checks, or they failed, and that was dealt with here.
 pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool> {
@@ -194,22 +233,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
             Ok(true)
         }
         Look::Running(checks) => {
-            let names = unique(checks.iter().chain(&flows).cloned());
-            // One wait per approval and commit: it counts from when the board first found them running.
-            let (w, approved) = (t.at("checksWait"), t.at("mergeIntent").i("approvedAt"));
-            let since = if w.s("head") == head && w.i("for") == approved { w.i("since") } else { now() };
-            let stuck = { let mut x = t.clone(); x.put("checksWait", json!({ "since": since })); overdue(&x) };
-            if stuck {
-                g.set(|t| { t.put("checksWait", Value::Null); t.put("autoMerge", false); t.put("autoMergeLocal", false); })?;
-                let timeout = setting_text("check.timeout", Some(t));
-                let which = if names.is_empty() { "none has started (an outside CI reports in this repo: on the branch it merges into, or on its other pull requests)".to_string() } else { names.join(", ") };
-                fail(g, "GitHub's checks did not finish", &format!("Pull request: {pr}\nStill not finished after {timeout} (check.timeout): {which}\n\nNothing was merged."),
-                    &format!("Look at the pull request's checks on GitHub (gh pr checks {pr}): one may be stuck, or wait for a runner. Approve again to wait for them again, or merge without them: herdr-projects approve {id} --anyway."), no_fix())?;
-                return Ok(false);
-            }
-            let msg = waiting_words(listed, &checks, &flows);
-            let d = g.set(|t| { t.put("failure", Value::Null); t.put("autoMerge", true); t.put("autoMergeLocal", true); let seen = unique(known(t, &head, read.via()).into_iter().chain(listed.iter().map(name))); t.put("checksWait", json!({ "since": since, "head": head, "via": read.via(), "for": approved, "names": checks, "flows": flows, "seen": seen })); t.put("msg", msg.clone()); })?;
-            flow::sidebar::tell_sidebar(&d);
+            wait_on(id, g, t, &read, listed, &checks, &flows)?;
             Ok(false)
         }
         Look::Failed(list) => {

@@ -1,6 +1,6 @@
 //! Which of the pull request's checks count for the merge: all of them, or with `merge.checks required` only those that
-//! the branch it merges into requires. Used by checks.rs, merge.rs and the pull requests' watch (housekeeping/prs.rs).
-use super::{checks, expected, readable};
+//! the branch it merges into requires, every run of them (every_run.rs). Used by checks.rs, merge.rs and the pull requests' watch (housekeeping/prs.rs).
+use super::{checks, every_run, expected, readable};
 use crate::flow::git::{CHECK_BAD, CHECK_GOOD};
 use crate::json::*;
 use crate::store::settings::lookup::setting_text;
@@ -31,5 +31,7 @@ pub fn counted(t: &Obj, root: &Path, read: &readable::Read) -> Counted {
     // sees: what still runs is waited for until that is known. One that failed is not.
     let unsure = !read.unread.is_empty() && only.iter().any(|n| !listed.iter().any(|c| is(c, n)));
     let runs = |c: &Value| { let w = checks::word(c); !CHECK_GOOD.contains(&w.as_str()) && !CHECK_BAD.contains(&w.as_str()) };
-    Counted { checks: listed.iter().filter(|c| only.iter().any(|n| is(c, n)) || (unsure && runs(c))).cloned().collect(), only }
+    let mut checks: Vec<Value> = listed.iter().filter(|c| only.iter().any(|n| is(c, n)) || (unsure && runs(c))).cloned().collect();
+    checks.extend(every_run::older(root, read, &only));
+    Counted { checks, only }
 }

@@ -288,3 +288,9 @@ each. This copy makes no version tags yet, so the list is one section.
   using it. Its branch stays unless its work has landed. The task says what went or why it was kept, and a restored one
   gets its worktree again from its branch. ([#82](https://github.com/jbutton/herdr-projects/pull/82),
   [when a task is archived](docs/disk-space.md#when-a-task-is-archived))
+- With `merge.checks required`, a merge waits for every run of a required check. Where a workflow runs for both the push
+  and the pull request, only the newer run was looked at, so a merge was tried while the older one still went, and the
+  task stopped at approval with `Pull request could not merge`. A run not listed yet is waited for too, and a merge that
+  GitHub refuses while a required check runs goes on waiting.
+  ([#84](https://github.com/jbutton/herdr-projects/pull/84),
+  [only the required checks](docs/how-work-gets-done.md#only-the-required-checks))

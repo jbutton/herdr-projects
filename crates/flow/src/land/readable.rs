@@ -5,7 +5,7 @@
 //! shape, and what cannot be read that way (another app's check runs) is named, to be said on the task. A check run
 //! again keeps its older runs in GitHub's list: only its newest one counts, a job by its run's latest attempt (#404)
 //! and by its workflow's newest run on the commit, whatever an older run said: cancelled for the newer one, failed or
-//! still going (#781). Used by checks.rs, merge.rs and the pull requests' watch (housekeeping/prs.rs).
+//! still going (#781); with `merge.checks required` the older ones are looked at too (`outrun`, every_run.rs). Used by checks.rs, merge.rs and the pull requests' watch (housekeeping/prs.rs).
 use crate::clock::now;
 use crate::flow::git::{gh, GhOut};
 use crate::json::*;
@@ -15,9 +15,10 @@ use std::sync::Mutex;
 /// What a token without the Checks permission cannot read, said on the task that merged without it.
 pub const UNREAD: &str = "check runs of apps other than GitHub Actions (this GitHub token cannot read them; their commit statuses were read)";
 /// A pull request as gh gave it, its checks as `statusCheckRollup`. `unread`: what was not looked at (the token cannot
-/// read it). `fault`: why its checks could not be read at all (they are then none here).
+/// read it). `fault`: why its checks could not be read at all (they are then none here). `outrun`: those left out of the
+/// list for a newer run of their workflow (`superseded`).
 #[derive(Default)]
-pub struct Read { pub view: Value, pub unread: Vec<String>, pub fault: String }
+pub struct Read { pub view: Value, pub unread: Vec<String>, pub fault: String, pub outrun: Vec<Value> }
 impl Read {
     pub fn listed(&self) -> &[Value] { self.view.arr("statusCheckRollup") }
     /// How they were read: GitHub's own list (`checks`, jobs only), or made of Actions runs, their jobs and statuses
@@ -41,7 +42,7 @@ fn remember(root: &Path) { if let Ok(mut l) = REFUSED.lock() { l.retain(|(p, _)|
 pub fn pr_view(root: &Path, pr: &str, fields: &str) -> Result<Read, String> {
     if !refused_lately(root) {
         let r = gh(&["pr", "view", pr, "--json", &format!("{fields},statusCheckRollup")], root, 60000);
-        if let Ok(mut v) = serde_json::from_str::<Value>(&r.stdout) { v["statusCheckRollup"] = json!(newest(root, v.arr("statusCheckRollup"))); return Ok(Read { view: v, ..Default::default() }); }
+        if let Ok(mut v) = serde_json::from_str::<Value>(&r.stdout) { let (kept, outrun) = newest(root, v.arr("statusCheckRollup")); v["statusCheckRollup"] = json!(kept); return Ok(Read { view: v, outrun, ..Default::default() }); }
         if !refused(&r) { return Err(said(&r)); }
         remember(root);
     }
@@ -51,14 +52,15 @@ pub fn pr_view(root: &Path, pr: &str, fields: &str) -> Result<Read, String> {
     // Merged or closed: its checks are not asked for.
     if !v.s("state").is_empty() && v.s("state") != "OPEN" { v["statusCheckRollup"] = json!([]); return Ok(Read { view: v, ..Default::default() }); }
     let (checks, fault) = match of_commit(root, &v.t("headRefOid")) { Ok(c) => (c, String::new()), Err(e) => (vec![], e) };
-    v["statusCheckRollup"] = json!(checks.iter().filter(|c| !superseded(c, &checks)).collect::<Vec<_>>());
-    Ok(Read { view: v, unread: vec![UNREAD.to_string()], fault })
+    let (outrun, kept): (Vec<Value>, Vec<Value>) = checks.iter().cloned().partition(|c| superseded(c, &checks));
+    v["statusCheckRollup"] = json!(kept);
+    Ok(Read { view: v, unread: vec![UNREAD.to_string()], fault, outrun })
 }
 
 /// A number in a GitHub Actions link after `part` (`/actions/runs/<run>/job/<job>`): None for any other check.
 fn link_id(c: &Value, part: &str) -> Option<u64> { c.s("detailsUrl").split(part).nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()) }
 /// The workflow run a GitHub Actions check is of: None for any other check.
-fn run_of(c: &Value) -> Option<u64> { link_id(c, "/actions/runs/") }
+pub(super) fn run_of(c: &Value) -> Option<u64> { link_id(c, "/actions/runs/") }
 /// One check, in whichever run: its kind, its workflow, its name.
 fn check_of(c: &Value) -> (String, String, String) { (c.s("__typename").to_string(), c.s("workflowName").to_string(), super::checks::name(c)) }
 /// A time GitHub gave: not none, nor gh's `0001-…` for none (not started yet).
@@ -73,15 +75,18 @@ fn run_order(started: &str, run: u64) -> (&str, u64) { (if known(started) { star
 /// jobs as it makes them, a re-run's too, so a job cancelled before it began stays older than the one made for the run
 /// that replaced it, however late its cancel ended, and one not begun yet is newer than those before it. A run read
 /// from Actions as itself (no job) goes by `run_order`. A check of no workflow run is not one of these (`newest`).
-fn superseded(c: &Value, checks: &[Value]) -> bool {
-    let Some(r) = run_of(c) else { return false };
-    let newer = |o: &Value, q: u64| match (link_id(c, "/job/"), link_id(o, "/job/")) {
+fn superseded(c: &Value, checks: &[Value]) -> bool { checks.iter().any(|o| outruns(o, c)) }
+/// `o` is the same check as `c`, of a newer run.
+pub(super) fn outruns(o: &Value, c: &Value) -> bool {
+    let (Some(q), Some(r)) = (run_of(o), run_of(c)) else { return false };
+    q != r && check_of(o) == check_of(c) && match (link_id(c, "/job/"), link_id(o, "/job/")) {
         (Some(mine), Some(its)) => its > mine,
         (None, None) => run_order(o.s("startedAt"), q) > run_order(c.s("startedAt"), r),
         _ => false,
-    };
-    checks.iter().any(|o| check_of(o) == check_of(c) && run_of(o).is_some_and(|q| q != r && newer(o, q)))
+    }
 }
+/// The event that started the run a check is of, where GitHub says.
+pub(super) fn event_of(c: &Value, runs: &[Run]) -> Option<String> { let r = run_of(c)?; runs.iter().find(|x| x.number() == Some(r)).map(|x| x.event.clone()).filter(|e| !e.is_empty()) }
 /// The jobs of a workflow run's latest attempt, as GitHub gives them: None where it does not.
 fn latest_jobs(root: &Path, run: u64) -> Option<Vec<u64>> {
     let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/actions/runs/{run}/jobs?filter=latest&per_page=100"), ".jobs[].id");
@@ -93,8 +98,8 @@ fn latest_jobs(root: &Path, run: u64) -> Option<Vec<u64>> {
 /// another pipeline's or another CI's check of that name, whose pass says nothing of this one's failure. What cannot be
 /// told (GitHub does not say, no link, the times are not known: not started yet, gh's `0001-…`) is kept, so that a
 /// failure is never dropped for a guess. A GitHub Actions job of an older run of its workflow is left out too: the
-/// newest run decides (`superseded`).
-pub fn newest(root: &Path, checks: &[Value]) -> Vec<Value> {
+/// newest run decides (`superseded`); those are given beside the list.
+fn newest(root: &Path, checks: &[Value]) -> (Vec<Value>, Vec<Value>) {
     let key = |c: &Value| (check_of(c), run_of(c));
     let mut latest: Vec<(u64, Option<Vec<u64>>)> = vec![];
     for c in checks.iter().filter(|c| checks.iter().filter(|o| key(o) == key(c)).count() > 1) {
@@ -111,12 +116,17 @@ pub fn newest(root: &Path, checks: &[Value]) -> Vec<Value> {
         }
         None => !link(c).is_empty() && checks.iter().any(|o| key(o) == key(c) && link(o) == link(c) && older(c, o)),
     };
-    checks.iter().filter(|c| !gone(c) && !superseded(c, checks)).cloned().collect()
+    let (outrun, kept) = checks.iter().filter(|c| !gone(c)).cloned().partition(|c| superseded(c, checks));
+    (kept, outrun)
 }
 
-/// One GitHub Actions run of a commit. `started`: when its latest attempt began, where GitHub says.
-pub struct Run { pub id: String, pub path: String, pub status: String, pub conclusion: String, pub url: String, pub name: String, pub started: String }
+/// One GitHub Actions run of a commit. `started`: when its latest attempt began, where GitHub says. `event`: what
+/// started it (`push`, `pull_request`).
+pub struct Run { pub id: String, pub path: String, pub status: String, pub conclusion: String, pub url: String, pub name: String, pub started: String, pub event: String }
 impl Run {
+    pub fn number(&self) -> Option<u64> { self.id.parse().ok() }
+    /// Its workflow's file (GitHub may name a ref after it).
+    pub fn file(&self) -> &str { self.path.split('@').next().unwrap_or("") }
     /// Not the newest among `others`, its workflow's runs on the commit: the newest decides (as `superseded`, #781).
     pub fn superseded(&self, others: &[&Run]) -> bool {
         let Ok(me) = self.id.parse::<u64>() else { return false };
@@ -127,12 +137,12 @@ impl Run {
 pub(super) fn every_page(root: &Path, path: &str, jq: &str) -> GhOut { gh(&["api", "--paginate", path, "--jq", jq], root, 60000) }
 /// The commit's GitHub Actions runs (the Actions permission reads them), all of them.
 pub fn runs(root: &Path, head: &str) -> Result<Vec<Run>, GhOut> {
-    let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/actions/runs?head_sha={head}&per_page=100"), ".workflow_runs[] | [.id, .path, .status, (.conclusion // \"\"), .html_url, .name, (.run_started_at // \"\")] | @tsv");
+    let r = every_page(root, &format!("repos/{{owner}}/{{repo}}/actions/runs?head_sha={head}&per_page=100"), ".workflow_runs[] | [.id, .path, .status, (.conclusion // \"\"), .html_url, .name, (.run_started_at // \"\"), .event] | @tsv");
     if r.status != 0 { return Err(r); }
     Ok(r.stdout.lines().filter(|l| !l.trim().is_empty()).map(|l| {
         let x: Vec<String> = l.split('\t').map(String::from).collect();
         let at = |i: usize| x.get(i).cloned().unwrap_or_default();
-        Run { id: at(0), path: at(1), status: at(2), conclusion: at(3), url: at(4), name: at(5), started: at(6) }
+        Run { id: at(0), path: at(1), status: at(2), conclusion: at(3), url: at(4), name: at(5), started: at(6), event: at(7) }
     }).collect())
 }
 fn check_run(name: &str, status: &str, conclusion: &str, url: &str, flow: &str, started: &str) -> Value {

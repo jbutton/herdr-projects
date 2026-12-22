@@ -189,12 +189,14 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         let m = gh(&a, &root, 120000);
         if m.status != 0 {
             // GitHub's checks are still running, or a required review is missing: the approval is remembered.
-            let read = super::readable::pr_view(&root, &pr, "reviewDecision,baseRefName").unwrap_or_default();
+            let read = super::readable::pr_view(&root, &pr, "reviewDecision,baseRefName,headRefOid").unwrap_or_default();
             let v = &read.view;
-            let states: Vec<String> = super::counted::counted(&t, &root, &read).checks.iter().map(|c| if c.b("conclusion") { c.t("conclusion") } else { c.t("state") }.to_uppercase()).collect();
+            let counts = super::counted::counted(&t, &root, &read);
+            let out = [m.stdout.trim(), m.stderr.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+            if super::checks::refused(id, g, &t, &root, &read, &counts, &out)? { return Ok(()); }
+            let states: Vec<String> = counts.checks.iter().map(|c| if c.b("conclusion") { c.t("conclusion") } else { c.t("state") }.to_uppercase()).collect();
             let waiting = !states.iter().any(|s| CHECK_BAD.contains(&s.as_str())) && v.s("reviewDecision") != "CHANGES_REQUESTED" && (states.iter().any(|s| !CHECK_GOOD.contains(&s.as_str())) || v.s("reviewDecision") == "REVIEW_REQUIRED");
             if waiting { g.set(|t| { t.put("failure", Value::Null); t.put("autoMerge", true); t.put("autoMergeLocal", true); let m = format!("Approved: merges when GitHub's checks pass ({})", t.s("pr")); t.put("msg", m); })?; return Ok(()); }
-            let out = [m.stdout.trim(), m.stderr.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
             return fail(g, "Pull request could not merge", &format!("Pull request: {}\nBranch: {}\n\ngh pr merge:\n{out}\n\nNo check is still running and no review is awaited, so there is nothing to wait for.", t.s("pr"), if t.b("branch") { t.s("branch") } else { "unknown" }), "Inspect the pull request's base branch, conflicts and checks. Resolve branch conflicts in your own worktree, or fix failed checks, then finish again. Approval is required before retrying the merge.", Fail::default());
         }
         // Bring your checkout along when that is safe.
