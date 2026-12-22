@@ -220,13 +220,19 @@ When the agent's turn ends, the board:
    ([a task's tabs](tabs.md)). It says what it found, with evidence. Whatever it changed is put back.
    - When the repo has a `check`, the reviewer is told the command and that it passed on this commit, and to run tests
      only through it.
-   - The reviewer reads the task's title and description (its first 3000 characters), and after them what you or a
-     coordinator told the agent since, with `herdr-projects tell` or in the board's chat: under "Later instructions",
-     newest last, each with who said it and when, and where they differ from the description, they win. A task told to
-     keep only part A of a change is reviewed for part A. At most the last 10 and 3000 characters in all are read, the
-     newest kept. The board's own messages (the review sent back, a retry, carry on) are not among them, nor what was
-     told before the description last changed (`herdr-projects describe`): the new description already says what
-     holds. A task nobody told anything since has no such section.
+   - The reviewer reads the task's title and description, and after them what you or a coordinator told the agent
+     since, with `herdr-projects tell` or in the board's chat: under "Later instructions", newest last, each with who
+     said it and when, and where they differ from the description, they win. A task told to keep only part A of a change
+     is reviewed for part A. The board's own messages (the review sent back, a retry, carry on) are not among them, nor
+     what was told before the description last changed (`herdr-projects describe`): the new description already says
+     what holds. A task nobody told anything since has no such section.
+   - No text is cut on its way to the reviewer without saying so. Its brief holds a description of up to 3000
+     characters, a summary by the agent of up to 2000, and of what the task was told since the last 10 messages, up to
+     3000 characters in all, the newest kept. What is longer is whole in a file of the review's own folder (`in-full/`,
+     in the board's data folder, never in the repo): the brief names it, says that it must be read, and says that the
+     part it shows is not everything. Every reviewer program can read it, also in a read-only mount, and it goes with
+     the review. The same holds for [a plan's review](plan.md), the look at
+     [a question's options](question-options.md) and the comparison of [several attempts](attempts.md).
    - A reviewer that ends its turn with no verdict is started once more by itself, as the same review. If it again gives
      none, the review fails, with its last message.
    - Only the reviewer's own turn ending counts. A helper it hands part of the review to (Codex's sub-agents, Claude

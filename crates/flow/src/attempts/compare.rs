@@ -10,6 +10,7 @@ use crate::board_rule::reviewer_board_rule;
 use crate::clock::now;
 use crate::delegate::{launch_extras, rules::task_line_as};
 use crate::err::Res;
+use crate::finish::in_full;
 use crate::flow;
 use crate::json::*;
 use crate::research::{is_research, report_folder};
@@ -30,19 +31,20 @@ pub fn compare_brief(t: &Task, passed: &[Task], writes: bool) -> String {
     let research = is_research(t);
     let one = |c: &Task| {
         let base = [c.s("syncedTo"), c.s("baseSha"), c.s("from")].into_iter().find(|s| !s.is_empty()).unwrap_or("HEAD").to_string();
-        let said: String = crate::text::squash(if c.b("summary") { c.s("summary") } else { c.s("said") }).chars().take(1200).collect();
+        let whole = if c.b("summary") { c.s("summary") } else { c.s("said") };
+        let mut said = crate::text::squash(whole);
+        if said.chars().count() > 1200 { said = in_full::given(&dir, &format!("attempt-{}.md", c.s("letter")), whole, 1200); }
         [format!("Attempt {}, by {}:", c.s("letter"), agent_word(c)),
             if research { format!("  its report: {}/", report_folder(c).display()) } else { format!("  worktree {}, branch {}{}", c.s("worktree"), c.s("branch"), if c.b("stat") { format!(" ({})", c.s("stat")) } else { String::new() }) },
             if research { String::new() } else { format!("  its change: git -C {} diff {base}...HEAD", c.s("worktree")) },
             format!("  what its agent says it did: {}", if said.is_empty() { "nothing".into() } else { said })].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")
     };
-    let desc: String = t.s("description").chars().take(3000).collect();
     let letters = passed.iter().map(|c| c.t("letter")).collect::<Vec<_>>().join(" or ");
     [format!("You compare {} attempts at one task. Each was made by an agent of its own that did not see the others{}. One of them will be kept and the others thrown away: nothing of two attempts is ever put together{}. Your job is to say which one, and why.", passed.len(), if research { "" } else { ", in a worktree and on a branch of its own, and each passed the repo's check" }, if research { " in the repo" } else { "" }),
         if research { "This task is research only: each attempt's whole result is a report. Read every report whole, and check what they claim where you can.".into() } else { "Read each attempt's whole change and what surrounds it, and try each one: run it, look at what it does with the awkward inputs. Judge them against what was asked: which does all of it, correctly, with the least risk? A smaller change that does the job beats a larger one. Ignore taste and style.".to_string() },
         "You are here to compare, not to fix. Change, commit, push and merge nothing, in any of the worktrees.".into(),
         reviewer_board_rule(),
-        format!("Task: {}", t.s("title")), if desc.is_empty() { String::new() } else { format!("Details:\n{desc}") },
+        format!("Task: {}", t.s("title")), in_full::details(&dir, t.s("description")),
         passed.iter().map(one).collect::<Vec<_>>().join("\n\n"),
         if writes { format!("Then write one report from all of them: the best of each, what they agree on, and where they differ and which is right. Save it in {}/ as index.html (one page that stands by itself) or report.md. It is the task's report; the attempts' own reports are kept beside it only until the task is done.", report_folder(t).display()) } else { String::new() },
         format!("Last of all, save your answer as JSON in {}/comparison.json, then stop. The board waits for that file. Its shape: {{\"pick\": \"<the letter of the attempt to keep: {letters}>\", \"why\": \"<two or three plain sentences: why that one>\", \"attempts\": [{{\"letter\": \"<its letter>\", \"note\": \"<one or two sentences: what is good and what is bad about it>\"}}, ...]}}", dir.display()),

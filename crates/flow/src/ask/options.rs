@@ -38,7 +38,7 @@ fn words(s: &str, last: bool) -> String {
         if t == s { break; }
         s = t;
     }
-    s.trim().chars().take(400).collect()
+    crate::text::start(s.trim(), 400)
 }
 /// Each option as (its mark as written, its words); none when the question offers no choice.
 pub fn options(msg: &str) -> Vec<(String, String)> {

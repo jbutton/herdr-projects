@@ -17,6 +17,7 @@ pub mod model_refused;
 pub mod old_holds;
 pub mod pipeline;
 pub mod pipeline_end;
+pub mod in_full;
 pub mod push;
 pub mod recover_job;
 pub mod research;

@@ -10,7 +10,8 @@ pub const DEFAULT_GATE: &str = "major";
 pub const QUESTION: &str = "Does the change do what the task asked?";
 const MAX_FINDINGS: usize = 100;
 fn rank(s: &str) -> i64 { SEVERITIES.iter().position(|x| *x == s).map(|i| i as i64).unwrap_or(-1) }
-fn line(v: &Value, max: usize) -> String { let s = crate::text::squash(&text(v)); s.chars().take(max).collect() }
+/// One line of the reviewer's; one that is cut says so (the next round's reviewer reads it).
+fn line(v: &Value, max: usize) -> String { crate::text::start(&crate::text::squash(&text(v)), max) }
 /// The bar a review is judged at: `review.mustFix`, or the default for a value the board does not know.
 pub fn bar_of(gate: &str) -> &str { if SEVERITIES.contains(&gate) { gate } else { DEFAULT_GATE } }
 
