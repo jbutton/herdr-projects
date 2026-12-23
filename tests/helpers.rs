@@ -115,7 +115,7 @@ fn a_quiet_helper_is_at_work_however_long_and_one_started_before_its_program_is_
     ]);
     // Claude Code: a background agent launched, its notification not back.
     let claude = std::path::PathBuf::from(std::env::var("CLAUDE_CONFIG_DIR").unwrap()).join("projects").join("x").join("s.jsonl");
-    write(&claude, &[json!({ "timestamp": at, "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "content": "Async agent launched successfully.\nagentId: aquiet01 (internal ID)" }] } })]);
+    write(&claude, &[json!({ "timestamp": at, "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "content": "Async agent launched successfully.\nagentId: aquiet01 (internal ID)" }] }, "toolUseResult": { "isAsync": true, "status": "async_launched", "agentId": "aquiet01" } })]);
     sw::clock::advance(3 * 3600000);
     assert_eq!(sw::agents::helpers::running("codex", &root, started), 1);
     assert_eq!(sw::agents::helpers::running("claude", &claude, started), 1);

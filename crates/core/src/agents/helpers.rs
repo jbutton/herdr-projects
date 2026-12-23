@@ -60,8 +60,8 @@ fn codex_running(file: &Path, since: i64) -> usize {
 fn word_after(line: &str, key: &str) -> Vec<String> {
     line.match_indices(key).map(|(i, _)| line[i + key.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect::<String>()).filter(|w| !w.is_empty()).collect()
 }
-/// Claude Code: an agent sent to the background is at work from its launch (or a message that resumes it) until its
-/// `<task-notification>` comes back. One that comes back while the agent's turn is still going is no message of its own:
+/// Claude Code: an agent sent to the background is at work from its launch (`agent_started`; or a message that resumes
+/// it) until its `<task-notification>` comes back. One that comes back while the agent's turn is still going is no message of its own:
 /// it is written as a queued command (`queue-operation`, then an `attachment` taken into the running turn), as seen on
 /// HSW-218 (Claude Code 2.1.300, 2026-10-15), where the board waited for a helper back for half an hour.
 /// A command it runs in the background (a Bash with `run_in_background`, or one moved there when its timeout ran out)
@@ -80,12 +80,12 @@ fn claude_live(file: &Path, since: i64) -> Vec<(String, i64)> {
     let mut live: Vec<(String, i64)> = vec![];
     let mut known: Vec<String> = vec![];
     let mut monitors: Vec<(String, i64)> = vec![]; // its id and when it expires (0: persistent, never by the clock)
-    let lines = lines_with(file, &["Async agent launched", "<task-notification>", "\"SendMessage\"", "backgroundTaskId", "\"taskId\"", "Successfully stopped task"]);
+    let lines = lines_with(file, &["async_launched", "<task-notification>", "\"SendMessage\"", "backgroundTaskId", "\"taskId\"", "Successfully stopped task"]);
     let ended: Vec<String> = lines.iter().filter(|(l, _)| l.contains("<task-notification>")).flat_map(|(l, _)| notices(l)).filter(|(_, over)| *over).map(|(id, _)| id).collect();
     for (l, e) in lines {
         let at = when(e.at("timestamp"));
-        if e.s("type") == "user" && l.contains("Async agent launched") {
-            for id in word_after(&l, "agentId: ") { live.retain(|(x, _)| *x != id); live.push((id.clone(), at)); known.push(id); }
+        if let Some(id) = agent_started(&e) {
+            live.retain(|(x, _)| *x != id); live.push((id.clone(), at)); known.push(id);
         } else if ["user", "attachment", "queue-operation"].contains(&e.s("type")) && l.contains("<task-notification>") {
             for (id, over) in notices(&l) { if over || !monitors.iter().any(|(m, _)| *m == id) { live.retain(|(x, _)| *x != id); } }
         } else if e.s("type") == "user" && !e.b("isSidechain") {
@@ -123,6 +123,13 @@ fn notices(line: &str) -> Vec<(String, bool)> {
         let (head, event) = n.split_once("<event>").unwrap_or((n, ""));
         Some((id, head.contains("<status>") || event.starts_with("[Monitor expired")))
     }).collect()
+}
+/// The id of an agent Claude Code sent to the background: its result's `agentId`, of status `async_launched` (in every
+/// one recorded, 2.1.309 to 2.1.355). Never the words of the result: a file the agent read or a command's output may
+/// quote them (this repo's own tests do), and no notification would ever end a helper that was never started.
+fn agent_started(e: &Value) -> Option<String> {
+    let r = e.at("toolUseResult");
+    (e.s("type") == "user" && r.s("status") == "async_launched").then(|| r.t("agentId")).filter(|id| !id.is_empty())
 }
 /// The id of a command Claude Code moved to the background: its result's `backgroundTaskId` (in every one recorded,
 /// 2.1.308 to 2.1.322). Never the words of the result: a foreground command's own output may begin with them, and no

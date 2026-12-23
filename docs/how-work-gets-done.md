@@ -240,7 +240,8 @@ When the agent's turn ends, the board:
      Code's background agents) finishing is not the review ending, and while a helper is still at work the review is
      still going. (The same holds for a working agent and its task.) A helper is back when its answer is in the
      conversation (a message of its own, or a queued one taken into a turn still going), or its own saved conversation
-     ends in its finished reply.
+     ends in its finished reply. Only Claude Code's own record of a launch starts one, never a text the agent read that
+     quotes such a launch.
    - A command Claude Code runs in the background (a Bash with `run_in_background`, or one moved there when its
      timeout ran out) counts the same way: a turn that ends while one runs is not the end. It has ended when its
      notification is in the conversation (completed, failed or killed) or the agent stopped it (TaskStop). Its end

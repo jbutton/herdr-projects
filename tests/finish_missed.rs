@@ -11,7 +11,7 @@ use sw::json::*;
 fn work(ends: &str) -> Value { json!({ "files": { "f.txt": "v1\n" }, "commit": "v1", "note": "Did v1.", "ends": ends, "hook": true }) }
 fn reviewer_starts(w: &World) -> usize { calls(w).iter().filter(|c| regex::Regex::new(r"^agent start \S+-r ").unwrap().is_match(c)).count() }
 fn write(file: &Path, lines: &[Value]) { std::fs::create_dir_all(file.parent().unwrap()).unwrap(); std::fs::write(file, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap(); }
-fn launched(at: &str, id: &str) -> Value { json!({ "timestamp": at, "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "content": format!("Async agent launched successfully.\nagentId: {id} (internal ID)") }] } }) }
+fn launched(at: &str, id: &str) -> Value { json!({ "timestamp": at, "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "content": format!("Async agent launched successfully.\nagentId: {id} (internal ID)") }] }, "toolUseResult": { "isAsync": true, "status": "async_launched", "agentId": id } }) }
 
 #[test]
 fn a_helper_back_during_the_agents_turn_does_not_hold_its_finish() {
