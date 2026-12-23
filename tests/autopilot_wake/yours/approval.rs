@@ -52,7 +52,7 @@ fn with_yes_a_wake_sends_your_task_back_from_approval_and_its_next_stop_is_revie
         assert!(r.starts_with(&format!("Refused in an autopilot wake: {c} {id}.")) && r.contains("autopilot.answerYours yes would allow it"), "{r}");
     }
     answer_yours(&w, &co, "yes");
-    assert!(ok(&["autopilot", "show", "--project", "proj"]).contains("May touch: its own tasks, and answers the questions of your tasks or sends back one that passed review\n"));
+    assert!(ok(&["autopilot", "show", "--project", "proj"]).contains("May touch: its own tasks, and answers the questions of your tasks or sends back one that passed review, and moves on a stuck one\n"));
     // never its yes for a task of yours it did not start, also under autopilot.approve yes
     assert!(refused(&["approve", &id]).contains("It may say yes only for a task it may look after"));
     minutes(1); // a description is new to its agent when it changed after the agent started

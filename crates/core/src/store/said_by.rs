@@ -4,6 +4,7 @@
 //! noted was typed into the program's own box, by you. What a person told a task is also kept whole once it went in
 //! (`told`), for its reviewers (finish/told_later.rs).
 use super::files::{append_line, dir_of, read_lines};
+use crate::agents::hand_limits::in_file;
 use crate::clock::now;
 use crate::json::*;
 use crate::status_words::who::{BOARD, YOU};
@@ -68,6 +69,16 @@ pub fn note_board(id: &str, text: &str) {
     let n = norm(text);
     let theirs = noted(id).into_iter().rev().take_while(|e| !e.typed).find(|e| n.starts_with(e.head.as_str())).map(|e| e.by);
     note(id, theirs.as_deref().unwrap_or(BOARD), text, true);
+}
+/// What the board typed into the box of the task's agent or reviewer, whoever's words they were: to tell it from words
+/// typed there by hand (autopilot/moves.rs).
+pub struct Typed(Vec<Noted>);
+pub fn typed_to(id: &str) -> Typed { Typed(noted(id).into_iter().filter(|n| n.typed).collect()) }
+impl Typed {
+    /// When it last typed something (0: never).
+    pub fn last_at(&self) -> i64 { self.0.last().map(|n| n.at).unwrap_or(0) }
+    /// Did it type these words, or the line that names the file they are in?
+    pub fn has(&self, text: &str) -> bool { let s = sum(text); in_file(text) || self.0.iter().any(|n| n.sum == s) }
 }
 /// Who typed what was sent to a task's agent or reviewer, read once for a whole conversation.
 pub struct Senders { id: String, noted: Vec<Noted> }

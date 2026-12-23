@@ -4,10 +4,10 @@
 //! after a board review that passed: the `tell` sends it back to work, and its next stop goes through the board review
 //! again. With `no`, the built-in value, it may do neither. A task of yours is one no autopilot added (you did, or a
 //! coordinator on your word) and that is not left to you. A chat-only task is never one: it rests at a question after
-//! every turn of its conversation, and that conversation is yours (finish/chat_only.rs). Nothing else of yours opens to
-//! it: approve, retry, finish, stop, archive and settings stay as allow.rs says. Each `tell` and `describe` a wake's
-//! turn sends to a task no autopilot added is kept on that task (`autopilotSent`), and `details <id>` shows it as
-//! autopilot's.
+//! every turn of its conversation, and that conversation is yours (finish/chat_only.rs). One of yours that is stuck
+//! through the board's own fault it may move on (moves.rs: `finish`, `retry`). Nothing else of yours opens to it:
+//! approve, stop, archive and settings stay as allow.rs says. Each `tell`, `describe`, `finish` and `retry` of a wake's
+//! turn on a task no autopilot added is kept on that task (`autopilotSent`), and `details <id>` shows it as autopilot's.
 use super::asks::asks;
 use super::care::in_area;
 use super::record::{key_of, task_rec, words};
@@ -38,9 +38,9 @@ pub fn may_send_back(co: &Co, ap: &Obj, t: &Obj) -> bool { answers(co) && humans
 /// Does this wake's `tell` of the task send it back to work now? Then it is no chat (flow/chat.rs): a chat that changed
 /// no code would put the task back at approval under the review it had, which judged the description it had before.
 pub fn sends_back(co: &Co, id: &str) -> bool { find(id).is_ok_and(|t| may_send_back(co, &super::record::get(co), &t)) }
-/// After a `tell` or `describe` of an autopilot turn went through on a task no autopilot added: kept on the task.
+/// After one of these commands of an autopilot turn went through on a task no autopilot added: kept on the task.
 pub fn keep(co: &Co, cmd: &str, id: &str, text: &str) {
-    if !["tell", "describe"].contains(&cmd) { return; }
+    if !["tell", "describe", "finish", "retry"].contains(&cmd) { return; }
     let Ok(t) = find(id) else { return };
     if t.at("autopilot").is_object() { return; }
     let entry = json!({ "at": now(), "sent": cmd, "by": key_of(co), "name": co.name(), "text": text.trim() });

@@ -16,6 +16,8 @@ use sw::json::*;
 mod after;
 /// A task of yours at approval after a review that passed: sent back to work, reviewed again, never approved.
 mod approval;
+/// A task of yours stuck through the board's own fault: moved on with `finish` or `retry`.
+mod stuck;
 
 /// The states a task is put in, each by name.
 fn states() -> Vec<(&'static str, Value)> {
@@ -104,7 +106,9 @@ fn a_task_of_yours_in_each_state_with_answer_yours_no_and_yes() {
             }
             assert!(!of(&yes, state, "tell").contains("answerYours"), "{state}: the setting is on already");
         }
-        for c in ["approve", "retry", "stop"] { assert_eq!(of(&yes, state, c), of(&no, state, c), "{state} {c}"); }
+        for c in ["approve", "stop"] { assert_eq!(of(&yes, state, c), of(&no, state, c), "{state} {c}"); }
+        // (a retry only where the board could not send the instructions: stuck.rs)
+        assert!(of(&yes, state, "retry").ends_with("could not send its agent the instructions: this one did not."), "{state}: {}", of(&yes, state, "retry"));
     }
 }
 
@@ -241,5 +245,6 @@ fn its_rules_say_how_to_use_it() {
     assert!(rules.contains("autopilot.answerYours yes") && rules.contains("re-read the task's latest messages") && rules.contains("tell the human in one line what you sent"), "{rules}");
     assert!(rules.contains("never answer a permission prompt, and nothing else of theirs is yours"), "{rules}");
     assert!(rules.contains("waits at approval after a review that passed back to work") && rules.contains("its next stop goes through the board review again"), "{rules}");
+    assert!(rules.contains("stuck through the board's own fault") && rules.contains("board retry <id> without words"), "{rules}");
     assert!(rules.contains("approving and merging a task of the human's that you did not start stay theirs"), "{rules}");
 }

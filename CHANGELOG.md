@@ -305,3 +305,11 @@ each. This copy makes no version tags yet, so the list is one section.
   GitHub refuses while a required check runs goes on waiting.
   ([#85](https://github.com/jbutton/herdr-projects/pull/85),
   [only the required checks](docs/how-work-gets-done.md#only-the-required-checks))
+- Under `autopilot.answerYours yes`, a wake may also move on a task of yours that is stuck through the board's own
+  fault: `finish` one whose row says `Finishing` while its agent is at rest, and `retry` one whose instructions the
+  board could not send. Not once you acted in the task's own tab since; everything else of yours stays refused, and the
+  refusal says which condition is missing. `autopilot show` names these tasks, `details <id>` keeps what it did.
+  ([#86](https://github.com/jbutton/herdr-projects/pull/86), [your stuck tasks](docs/autopilot.md#your-stuck-tasks))
+- A task no longer stays at `Finishing` because its Claude Code agent read a text that quotes the launch of a background
+  agent: only a real launch counts as a helper at work.
+  ([#86](https://github.com/jbutton/herdr-projects/pull/86), [how work gets done](docs/how-work-gets-done.md))
