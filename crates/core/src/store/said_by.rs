@@ -70,16 +70,6 @@ pub fn note_board(id: &str, text: &str) {
     let theirs = noted(id).into_iter().rev().take_while(|e| !e.typed).find(|e| n.starts_with(e.head.as_str())).map(|e| e.by);
     note(id, theirs.as_deref().unwrap_or(BOARD), text, true);
 }
-/// What the board typed into the box of the task's agent or reviewer, whoever's words they were: to tell it from words
-/// typed there by hand (autopilot/moves.rs).
-pub struct Typed(Vec<Noted>);
-pub fn typed_to(id: &str) -> Typed { Typed(noted(id).into_iter().filter(|n| n.typed).collect()) }
-impl Typed {
-    /// When it last typed something (0: never).
-    pub fn last_at(&self) -> i64 { self.0.last().map(|n| n.at).unwrap_or(0) }
-    /// Did it type these words, or the line that names the file they are in?
-    pub fn has(&self, text: &str) -> bool { let s = sum(text); in_file(text) || self.0.iter().any(|n| n.sum == s) }
-}
 /// Who typed what was sent to a task's agent or reviewer, read once for a whole conversation.
 pub struct Senders { id: String, noted: Vec<Noted> }
 pub fn senders(id: &str) -> Senders { Senders { id: id.into(), noted: noted(id).into_iter().filter(|n| n.typed).collect() } }
@@ -92,6 +82,17 @@ impl Senders {
     /// yours. Not noted (sent before the board kept this): the board's brief, by the line it starts with
     /// (delegate/rules.rs), else yours.
     pub fn of(&self, sent: &[(&str, i64)]) -> Vec<String> {
+        self.pairs(sent).into_iter().zip(sent).map(|(j, (text, _))| j.map(|j| self.noted[j].by.clone()).unwrap_or_else(|| if self.is_brief(text) { BOARD.into() } else { YOU.into() })).collect()
+    }
+    /// When the board typed each text sent, whoever's words they were; None: it was typed into the program's own box
+    /// by hand. The same pairing as `of`, so words the board once typed do not stand for the same words by hand.
+    pub fn board_typed(&self, sent: &[(&str, i64)]) -> Vec<Option<i64>> {
+        self.pairs(sent).into_iter().zip(sent).map(|(j, (text, at))| j.map(|j| self.noted[j].at.min(*at)).or_else(|| (self.is_brief(text) || in_file(text)).then_some(*at))).collect()
+    }
+    /// The board's brief, by the line it starts with.
+    fn is_brief(&self, text: &str) -> bool { head(text).starts_with(&format!("Work board task {},", self.id)) }
+    /// The text the board typed (its place in `noted`) that each text sent is paired with.
+    fn pairs(&self, sent: &[(&str, i64)]) -> Vec<Option<usize>> {
         let (n, m) = (sent.len(), self.noted.len());
         let sums: Vec<String> = sent.iter().map(|(t, _)| sum(t)).collect();
         // What pairing message i with typed text j costs (how far apart in time), or None where they cannot pair.
@@ -109,13 +110,13 @@ impl Senders {
             if let Some(c) = cost(i - 1, j - 1) { let p = (best[i - 1][j - 1].0 + 1, best[i - 1][j - 1].1 + c); if better(p, b) { b = p; } }
             best[i][j] = b;
         } }
-        let mut by: Vec<Option<String>> = vec![None; n];
+        let mut by: Vec<Option<usize>> = vec![None; n];
         let (mut i, mut j) = (n, m);
         while i > 0 && j > 0 {
             let paired = cost(i - 1, j - 1).map(|c| (best[i - 1][j - 1].0 + 1, best[i - 1][j - 1].1 + c) == best[i][j]).unwrap_or(false);
-            if paired { by[i - 1] = Some(self.noted[j - 1].by.clone()); i -= 1; j -= 1; }
+            if paired { by[i - 1] = Some(j - 1); i -= 1; j -= 1; }
             else if best[i - 1][j] == best[i][j] { i -= 1; } else { j -= 1; }
         }
-        by.into_iter().zip(sent).map(|(b, (text, _))| b.unwrap_or_else(|| if head(text).starts_with(&format!("Work board task {},", self.id)) { BOARD.into() } else { YOU.into() })).collect()
+        by
     }
 }

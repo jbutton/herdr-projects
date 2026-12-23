@@ -358,8 +358,8 @@ stuck through the board's own fault, where your "yes" would decide nothing:
 - **`retry <id>`** where the board could not send its agent the instructions: they are handed over again as they were.
   A retry with words is refused. `autopilot.retries` counts here too, from when the agent last worked.
 
-**Not once you acted in the task's own tab** since the board last typed there: words you typed, or a turn you stopped.
-The task is then yours to go on with. Words sent from the board's chat are not that.
+**Not once you acted in the task's own tab** since the board last typed there: words, a shell line or a command you
+typed, or a turn you stopped, however much the agent wrote after it. The task is then yours to go on with. Words sent from the board's chat are not that.
 
 Everything else stays refused as with `no`: approve, stop, archive, settings, a retry after a real failure (a check, a
 review, the agent's own error), a task stopped at a limit, a permission prompt, a chat-only task, and one left to you.

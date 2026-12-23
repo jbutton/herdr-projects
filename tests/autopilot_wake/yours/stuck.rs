@@ -198,3 +198,69 @@ fn autopilot_show_says_when_your_task_at_finishing_still_waits_for_its_own_backg
     assert!(show().contains(&format!("{} (something it left running in the background has not ended", short(&id))), "{}", show());
     in_pane(&w, "");
 }
+
+/// Verdicts of `finish` on a stuck task and `retry` on one not sent its instructions, with this conversation.
+fn both(w: &World, id: &str, rows: &[Value]) -> [String; 2] {
+    conversation(w, id, rows);
+    finishing(id);
+    let f = verdict(&["finish", id]);
+    unsent(id);
+    sw::store::tasks::set(id, json!({ "unsent": { "text": "x", "first": false, "at": 1, "typed": true } })).unwrap();
+    [f, verdict(&["retry", id])]
+}
+
+#[test]
+fn what_you_did_in_the_tab_is_seen_whatever_came_after_it() {
+    let w = pilot_world();
+    let id = yours_missed(&w);
+    let co = in_wake(&w, &[]);
+    answer_yours(&w, &co, "yes");
+    let t0 = sw::clock::now();
+    sw::store::said_by::note_board(&id, "Carry on with the index.");
+    minutes(20);
+    let board = sent(t0 + 500, "Carry on with the index.");
+    let user = |at: i64, text: &str| json!({ "type": "user", "timestamp": iso(at), "message": { "role": "user", "content": text } });
+    let output = json!({ "type": "user", "timestamp": iso(t0 + 60_000), "message": { "role": "user", "content": [{ "type": "tool_result", "content": "x".repeat(900 * 1024) }] }, "toolUseResult": { "stdout": "" } });
+    let notice = user(t0 + 61_000, "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>");
+    let end = said(t0 + 62_000, "Did the index.");
+    // after the board's words alone, however long the turn and with a command's end in it: nothing of yours
+    let rows = |yours: Option<Value>| [Some(board.clone()), yours, Some(output.clone()), Some(notice.clone()), Some(end.clone())].into_iter().flatten().collect::<Vec<Value>>();
+    assert_eq!(both(&w, &id, &rows(None)), ["ok", "ok"]);
+    let yours = [
+        ("words", sent(t0 + 40_000, "Stop that. I take this one over.")),
+        ("the board's own words again", sent(t0 + 40_000, "Carry on with the index.")),
+        ("the same words long after", sent(t0 + 10 * 60_000, "Carry on with the index.")),
+        ("queued words", json!({ "type": "attachment", "timestamp": iso(t0 + 40_000), "attachment": { "type": "queued_command", "commandMode": "prompt", "origin": { "kind": "human" }, "prompt": "leave it" } })),
+        ("a stop", json!({ "type": "user", "timestamp": iso(t0 + 40_000), "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user]" }] } })),
+        ("a stop in a tool's run", json!({ "type": "user", "timestamp": iso(t0 + 40_000), "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user for tool use]" }] } })),
+        ("a shell line", user(t0 + 40_000, "<bash-input>git status</bash-input>")),
+        ("a command", user(t0 + 40_000, "<command-name>/login</command-name>\n<command-message>login</command-message>\n<command-args></command-args>")),
+    ];
+    for (what, row) in yours {
+        for r in both(&w, &id, &rows(Some(row.clone()))) { assert!(r.contains(TAB), "{what}: {r}"); }
+    }
+    // the board typed there again after it: its turn once more
+    sw::store::said_by::note_board(&id, "Now the docs.");
+    let now = sw::clock::now();
+    let mut later = rows(Some(sent(t0 + 40_000, "leave it")));
+    later.extend([sent(now + 500, "Now the docs."), said(now + 900, "Done.")]);
+    assert_eq!(both(&w, &id, &later), ["ok", "ok"]);
+    in_pane(&w, "");
+}
+
+#[test]
+fn a_codex_or_pi_conversation_says_what_was_typed_and_stopped() {
+    let w = world();
+    let file = w.base.join("c.jsonl");
+    let read = |kind: &str, rows: &[Value]| {
+        std::fs::write(&file, rows.iter().map(|r| format!("{r}\n")).collect::<String>()).unwrap();
+        sw::agents::acts::acts(kind, &file).map(|l| l.into_iter().map(|a| if a.stop { "stop".into() } else { a.text }).collect::<Vec<String>>())
+    };
+    let ev = |s: i64, p: Value| json!({ "timestamp": iso(1_800_000_000_000 + s * 1000), "type": "event_msg", "payload": p });
+    let codex = [ev(1, json!({ "type": "user_message", "message": "Go" })), ev(1, json!({ "type": "item_completed", "item": { "type": "UserMessage", "content": [{ "type": "text", "text": "Go" }] } })),
+        ev(9, json!({ "type": "turn_aborted", "reason": "interrupted" })), ev(20, json!({ "type": "user_message", "message": "Go" }))];
+    assert_eq!(read("codex", &codex).unwrap(), ["Go", "stop", "Go"]);
+    let pi = |s: i64, m: Value| json!({ "timestamp": iso(1_800_000_000_000 + s * 1000), "type": "message", "message": m });
+    assert_eq!(read("pi", &[pi(1, json!({ "role": "user", "content": [{ "type": "text", "text": "Go" }] })), pi(2, json!({ "role": "assistant", "stopReason": "aborted", "content": [] }))]).unwrap(), ["Go", "stop"]);
+    assert_eq!(read("hermes", &[]), None);
+}

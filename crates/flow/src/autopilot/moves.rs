@@ -7,25 +7,27 @@
 use super::care::{row_now, stuck_finishing};
 use super::record::{count, key_of};
 use super::yours::{answers, humans, ANSWER};
-use crate::agents::{installed::read_turn_of, whose::told_lately};
+use crate::agents::{acts::acts, installed::read_turn_of, talk::file_of};
 use crate::coordinator::co::Co;
 use crate::json::*;
 use crate::store::repos::cwd_of;
-use crate::store::said_by::typed_to;
+use crate::store::said_by::senders;
 use std::path::Path;
 
 const FINISH: &str = "It may finish a task of the human's only while its row says Finishing and its agent is at rest";
 const RETRY: &str = "It may retry a task of the human's only when it failed because the board could not send its agent the instructions";
 const TAB: &str = "The human acted in this task's own tab since the board last typed there: it is theirs to go on with.";
 
-/// Did you act in the task's own tab since the board last typed there: words that the board did not type, or a turn
-/// stopped by hand? With no saved conversation to read, what herdr saw says it.
+/// Did you act in the task's own tab since the board last typed there: words, a shell line or a command that the board
+/// did not type, or a turn stopped by hand? Read from the whole saved conversation (agents/acts.rs), whatever came after.
+/// With none to read, what herdr saw says it.
 pub fn acted_in_tab(t: &Obj) -> bool {
-    let (kind, file, session, cwd) = (t.s("agent"), t.so("transcript").map(Path::new), t.s("session"), cwd_of(t));
-    let Some(told) = told_lately(kind, file, session, &cwd) else { return t.s("turnBy") == "typed" };
-    let board = typed_to(t.s("id"));
-    let since = board.last_at().max(t.at("unsent").i("at"));
-    told.iter().any(|m| m.person && m.at > since && !board.has(&m.text)) || read_turn_of(kind, file, session, &cwd, false).is_some_and(|x| x.interrupted && x.pos > since)
+    let kind = t.s("agent");
+    let Some(all) = file_of(kind, t.so("transcript").map(Path::new), t.s("session"), &cwd_of(t)).and_then(|f| acts(kind, &f)) else { return t.s("turnBy") == "typed" };
+    let (stops, sent): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.stop);
+    let board = senders(t.s("id")).board_typed(&sent.iter().map(|a| (a.text.as_str(), a.at)).collect::<Vec<_>>());
+    let since = board.iter().flatten().copied().max().unwrap_or(0).max(t.at("unsent").i("at"));
+    stops.iter().any(|a| a.at > since) || sent.iter().zip(&board).any(|(a, b)| b.is_none() && a.at > since)
 }
 /// What this task of yours lacks for a wake's `finish`, in words. None: nothing.
 fn finish_lacks(t: &Obj) -> Option<String> {
