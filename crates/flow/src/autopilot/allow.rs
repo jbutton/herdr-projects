@@ -2,7 +2,8 @@
 //! its settings: reads, `add` (add.rs), `delegate`, `tell`, `describe`, `retry`, `finish`, `stop`, `archive`, `approve`
 //! and `autopilot off` (`autopilot on` for others only under `autopilot.switchOthers yes`, with their saved goal and
 //! settings); `tell` and `describe` of a task of yours that waits with a question, or at approval after a review that
-//! passed, only under `autopilot.answerYours yes` (yours.rs). Everything else is refused, with the rule and the setting
+//! passed, `finish` of one stuck at Finishing and `retry` of one whose instructions the board could not send, only under
+//! `autopilot.answerYours yes` (yours.rs, moves.rs). Everything else is refused, with the rule and the setting
 //! that would allow it. A task's agent or reviewer can never switch autopilot nor write a coordinator's setting, and
 //! those of a task autopilot added may write nothing on the board but `report` on their own task. A coordinator's turn
 //! a task's agent started is held to the same about autopilot.
@@ -105,7 +106,9 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
         }
         "retry" => {
             let t = task()?;
-            if !may_look_after(&ap, &t) { return refused(&format!("retry {}", t.s("id")), "It may only retry tasks it may look after."); }
+            if !may_look_after(&ap, &t) { // one of yours only as moves.rs allows
+                return match super::moves::refusal(&co, &ap, cmd, &t, pos.len() > 2, "It may only retry tasks it may look after.") { Some(rule) => refused(&format!("retry {}", t.s("id")), &rule), None => Ok(Some(co)) };
+            }
             if crate::stop_hold::yours::stopped_by_you(&t) { return refused(&format!("retry {}", t.s("id")), "That task was stopped: carrying it on is the human's."); } // stop_hold/yours.rs
             let used = task_rec(&ap, t.s("id")).map(|r| r.i("retries")).unwrap_or(0);
             if used >= super::record::count(&co, "autopilot.retries") { return refused(&format!("retry {}", t.s("id")), "Its retries of that task are used (autopilot.retries): it is the human's now."); }
@@ -114,7 +117,9 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
         // The board missed the end of its agent's turn: `finish` takes it on. A chat-only task ends when the human says so.
         "finish" => {
             let t = task()?;
-            if !may_look_after(&ap, &t) { return refused(&format!("finish {}", t.s("id")), "It may only finish tasks it may look after."); }
+            if !may_look_after(&ap, &t) { // one of yours only as moves.rs allows
+                return match super::moves::refusal(&co, &ap, cmd, &t, false, "It may only finish tasks it may look after.") { Some(rule) => refused(&format!("finish {}", t.s("id")), &rule), None => Ok(Some(co)) };
+            }
             if crate::chat_only::is_chat(&t) { return refused(&format!("finish {}", t.s("id")), "A chat-only task ends when the human says so."); }
             if !stuck_finishing(&t) { return refused(&format!("finish {}", t.s("id")), "It may finish a task only while its row says Finishing and its agent is at rest: the board missed the end of its agent's turn."); }
             Ok(Some(co))
@@ -155,7 +160,7 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
 pub fn note(co: &Co, cmd: &str, pos: &[String]) {
     // (another machine's task no board heard lately: by the id it was named with)
     let Some(id) = pos.get(1).and_then(|i| super::limits::find_task(i).ok().map(|t| t.t("id")).or_else(|| crate::after::far::split(i).map(|_| i.clone()))) else { return };
-    super::yours::keep(co, cmd, &id, &pos[2..].join(" ")); // a tell or describe of a task no autopilot added, kept on it
+    super::yours::keep(co, cmd, &id, &pos[2..].join(" ")); // what it did to a task no autopilot added, kept on it
     let _ = change(co, |ap, _| {
         match cmd {
             "retry" => { super::record::with_task(ap, &id, |r| { let n = r.i("retries") + 1; r.put("retries", n); }); true }

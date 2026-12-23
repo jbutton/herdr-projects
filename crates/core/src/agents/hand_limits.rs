@@ -29,11 +29,14 @@ fn message_file(text: &str) -> std::path::PathBuf {
     let h = sha1_smol::Sha1::from(text).digest().to_string();
     data_dir().join("messages").join(format!("{}.md", &h[..16]))
 }
+const IN_FILE: &str = "[This message is too long to be typed in, so it is in the file ";
+/// Is this the line the board types for a message kept in a file?
+pub fn in_file(typed: &str) -> bool { typed.trim_start().starts_with(IN_FILE) }
 /// What is typed into the program for a message: the message itself, or for one too long to hand over, a line that
 /// names the file it is in. The same message always gives the same line.
 pub fn as_typed(text: &str) -> String {
     if text.len() <= MESSAGE_MAX { return text.to_string(); }
-    format!("[This message is too long to be typed in, so it is in the file {}. Read all of that file now and take it as this message: do what it says.]", message_file(text).display())
+    format!("{IN_FILE}{}. Read all of that file now and take it as this message: do what it says.]", message_file(text).display())
 }
 /// The same, with the file written.
 pub fn hand_over(text: &str) -> Res<String> {

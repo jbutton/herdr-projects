@@ -108,3 +108,22 @@ fn a_command_that_never_ends_holds_the_task_at_finishing_and_the_finish_key_take
     assert_eq!(t.s("stage"), "approval", "{} {}", t.s("msg"), t.at("failure"));
     assert_eq!(reviewer_starts(&w), 1);
 }
+
+#[test]
+fn words_that_only_quote_a_background_agents_launch_start_no_helper() {
+    let _w = world();
+    let started_at = sw::clock::now();
+    let at = sw::clock::iso(started_at + 1000);
+    let file = PathBuf::from(std::env::var("CLAUDE_CONFIG_DIR").unwrap()).join("projects").join("x").join("quoted.jsonl");
+    let quote = "Async agent launched successfully.\nagentId: aquoted1 (internal ID)";
+    // A test file read with a command, and one that failed (its result is plain text): no helper, so nothing to wait for.
+    let mut failed = result(&at, quote, json!({}));
+    failed["toolUseResult"] = json!(format!("Error: Exit code 1\n{quote}"));
+    let mut lines = vec![result(&at, quote, json!({ "stdout": quote })), failed, result(&at, "async_launched", json!({ "stdout": "\"status\": \"async_launched\", \"agentId\": \"aquoted2\"" }))];
+    write(&file, &lines);
+    assert_eq!(sw::agents::helpers::running("claude", &file, started_at), 0);
+    // The same words as a real launch's result: one at work.
+    lines.push(result(&at, quote, json!({ "isAsync": true, "status": "async_launched", "agentId": "aquoted1" })));
+    write(&file, &lines);
+    assert_eq!(sw::agents::helpers::running("claude", &file, started_at), 1);
+}

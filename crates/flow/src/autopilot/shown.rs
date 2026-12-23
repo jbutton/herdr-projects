@@ -4,7 +4,7 @@
 //! events · last HSW-92 · next in 40m`), its row's status line, as a task's (`Autopilot · next check-in in 12m · 3 of 20 today`, `Working on HSW-92`,
 //! `Autopilot idle: last 3 wakes added nothing · …`, `Autopilot stalled: no check-in for 3h · …`),
 //! its goal, today's counts, its settings in plain words (`*` on this time's: `May touch` says whether it answers the
-//! questions of your tasks and sends back one that passed review) and its last wakes.
+//! questions of your tasks, sends back one that passed review and moves on a stuck one) and its last wakes.
 use super::care::needing;
 use super::limits::{board_tasks, room, today};
 use super::record::{get, scope_of, tasks, words};
@@ -18,7 +18,7 @@ use crate::store::settings::places::yours;
 use crate::store::settings::values::ms;
 
 /// What `May touch` adds under `autopilot.answerYours yes` (yours.rs).
-const YOURS: &str = ", and answers the questions of your tasks or sends back one that passed review";
+const YOURS: &str = ", and answers the questions of your tasks or sends back one that passed review, and moves on a stuck one";
 /// Its state word now; "" while it is off.
 pub fn state_word(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> &'static str {
     if !ap.b("on") { return ""; }

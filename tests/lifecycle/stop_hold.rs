@@ -22,7 +22,7 @@ fn conversation(t: &Obj) -> PathBuf {
 fn prompted(t: &Obj, at: i64, helper: bool) {
     let f = conversation(t);
     line(&f, json!({ "type": "user", "uuid": "u1", "timestamp": sw::clock::iso(at), "message": { "role": "user", "content": "Do the task." } }));
-    if helper { line(&f, json!({ "type": "user", "uuid": "u2", "timestamp": sw::clock::iso(at + 1000), "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": [{ "type": "text", "text": "Async agent launched successfully.\nagentId: a1 (internal ID)" }] }] } })); }
+    if helper { line(&f, json!({ "type": "user", "uuid": "u2", "timestamp": sw::clock::iso(at + 1000), "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": [{ "type": "text", "text": "Async agent launched successfully.\nagentId: a1 (internal ID)" }] }] }, "toolUseResult": { "isAsync": true, "status": "async_launched", "agentId": "a1" } })); }
 }
 /// Claude Code's own lines at the interrupt.
 fn interrupted(t: &Obj) { line(&conversation(t), json!({ "type": "user", "uuid": "u3", "timestamp": sw::clock::iso(sw::clock::now()), "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user]" }] } })); }
