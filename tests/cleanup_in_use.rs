@@ -10,6 +10,8 @@ use sw::json::*;
 mod procs;
 /// The programs an agent starts with itself (Codex's app server, its MCP servers) end once it is gone.
 mod helpers;
+/// The git file watcher Claude Code keeps while it runs, which only listens to it.
+mod listener;
 
 fn kept(t: &Obj) -> String { t.arr("kept").first().map(text).unwrap_or_default() }
 fn pane(w: &World, id: &str, f: impl FnOnce(&mut Value)) { w.patch(|s| { let p = s["panes"].as_array_mut().unwrap().iter_mut().find(|p| p.s("pane_id") == id).unwrap(); f(p); }); }

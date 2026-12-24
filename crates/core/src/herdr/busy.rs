@@ -2,7 +2,7 @@
 //! shell (`Herdr::pane_idle`'s). Empty: nothing. A look for the rule stops at the first thing; `all` names every one, for
 //! the words of a clean-up kept because its space is in use (`details <id>` shows them all).
 use super::cli::{args, kids};
-use super::procs::{command, helpers, wiring, Wiring};
+use super::procs::{command, helpers, own, wiring, Wiring};
 use super::with_agent::{shared, started_with};
 use super::Herdr;
 use crate::json::*;
@@ -30,7 +30,7 @@ pub fn found(pid: i64) -> String {
 }
 
 /// What runs in the pane beside the program `agent`: a process of its group that is not its helper (procs.rs), one in a
-/// group of its own under it that is not wired to it (nor under a helper), a job of its shell. What the agent's program
+/// group of its own under it that is not its own (`procs::own`; nor under a helper), a job of its shell. What the agent's program
 /// started with itself (with_agent.rs) is its own, but not what that started later.
 pub fn beside_agent(api: &Herdr, id: &str, agent: &str, all: bool) -> Vec<String> {
     let Some(i) = api.process_info(id) else { return vec![UNSAID.into()] };
@@ -51,7 +51,7 @@ pub fn beside_agent(api: &Herdr, id: &str, agent: &str, all: bool) -> Vec<String
     let known: Vec<i64> = front.iter().chain(with.iter().filter(|p| !front.contains(p))).copied().collect();
     for p in known.iter().copied().filter(|p| !helpers.contains(p) && !(with.contains(p) && shared(*p))) {
         match kids(p) {
-            Ok(k) => for c in k.iter().filter(|c| !known.contains(c) && wiring(**c, &known) != Wiring::Agent) { out.push(format!("{} runs in a group of its own", found(*c))); if !all { return out; } },
+            Ok(k) => for c in k.iter().filter(|c| !known.contains(c) && !own(**c, &known, agent, roots.contains(&p))) { out.push(format!("{} runs in a group of its own", found(*c))); if !all { return out; } },
             Err(_) => { out.push(format!("what {} runs cannot be listed", procs.iter().find(|q| q.i("pid") == p).map(|q| listed(q)).unwrap_or_else(|| found(p)))); if !all { return out; } }
         }
     }

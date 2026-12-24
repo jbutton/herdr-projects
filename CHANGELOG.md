@@ -313,3 +313,9 @@ each. This copy makes no version tags yet, so the list is one section.
 - A task no longer stays at `Finishing` because its Claude Code agent read a text that quotes the launch of a background
   agent: only a real launch counts as a helper at work.
   ([#86](https://github.com/jbutton/herdr-projects/pull/86), [how work gets done](docs/how-work-gets-done.md))
+- A done task whose agent is Claude Code is cleaned up, and archives itself after `archive.doneAfter`, again: the git
+  file watcher Claude Code keeps running for itself was taken for a command of yours (`Kept: … sh exec (pid …) runs in a
+  group of its own`). Tasks kept for that reason go with the next pass. A command of yours beside it still keeps the
+  space open.
+  ([#87](https://github.com/jbutton/herdr-projects/pull/87),
+  [what counts as in use](docs/how-work-gets-done.md))

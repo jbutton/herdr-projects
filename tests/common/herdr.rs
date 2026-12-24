@@ -36,7 +36,7 @@ impl Fake for FakeHerdr {
     /// 2 and 5 are wired to the agent (but 2 is a dev server, `tool`); 6 is not, its input being `/dev/null`; 3 streams to
     /// the terminal, or (`child` says) is wired to a file, closed, or cannot be looked at
     fn wiring(&self, pid: i64, _group: &[i64]) -> Wiring {
-        if self.table().is_some() { return Wiring::Elsewhere; }
+        if let Some(t) = self.table() { return if t.at(&pid.to_string()).s("wired") == "input" { Wiring::Listens } else { Wiring::Elsewhere }; }
         if (pid == 2 && !self.st.borrow().arr("panes").iter().any(|p| p.b("tool"))) || pid == 5 { return Wiring::Agent; }
         if pid == 6 { return Wiring::Elsewhere; }
         match self.st.borrow().arr("panes").iter().find(|p| p.b("child")).map(|p| p.t("child")).as_deref() { Some("file") => Wiring::Elsewhere, Some("closed") => Wiring::Closed, Some("unknown") => Wiring::Unknown, _ => Wiring::Terminal }
@@ -69,7 +69,8 @@ impl Fake for FakeHerdr {
 }
 impl FakeHerdr {
     /// A made process table (`table`: pid to `up`, the one it runs under, `born`, in milliseconds, and `runs`, its
-    /// command line), in place of the processes above. The agent is pid 1, which runs while a pane has an agent.
+    /// command line; `wired: "input"`: only its input is wired to the agent, its output and errors go to `/dev/null`), in
+    /// place of the processes above. The agent is pid 1, which runs while a pane has an agent.
     fn table(&self) -> Option<Obj> { self.st.borrow().at("table").as_object().cloned() }
     pub fn ws_out(st: &Value, w: &Value) -> Value {
         let mut o = json!({ "workspace_id": w.at("workspace_id"), "label": w.at("label"), "pane_count": st.arr("panes").iter().filter(|p| p.at("workspace_id") == w.at("workspace_id")).count() });
