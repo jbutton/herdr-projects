@@ -1,5 +1,5 @@
 //! What the board allows, by who runs a command. In an autopilot turn, only the allow-list goes through, each within
-//! its settings: reads, `add` (add.rs), `delegate`, `tell`, `describe`, `retry`, `finish`, `stop`, `archive`, `approve`
+//! its settings: reads, `add` (add.rs), `delegate`, `after` (after_yours.rs), `tell`, `describe`, `retry`, `finish`, `stop`, `archive`, `approve`
 //! and `autopilot off` (`autopilot on` for others only under `autopilot.switchOthers yes`, with their saved goal and
 //! settings); `tell` and `describe` of a task of yours that waits with a question, or at approval after a review that
 //! passed, `finish` of one stuck at Finishing and `retry` of one whose instructions the board could not send, only under
@@ -68,13 +68,24 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
             if yours && !super::care::is_yours_to_start(&co, &t) {
                 return refused(&format!("delegate {}", t.s("id")), "It may start only its own tasks (autopilot.scope all also lets the nearest coordinator on autopilot with it start the human's to-do tasks in its area: the repo's, then the machine's, then the main Coordinator).");
             }
-            if !under_way(&t) && under_way_count(&ap, &board) as i64 >= super::record::count(&co, "autopilot.tasksAtOnce") { return refused(&format!("delegate {}", t.s("id")), "Its tasks at once are full (autopilot.tasksAtOnce)."); }
+            if !under_way(&t) && !super::after_yours::delegate_waits(&co, &ap, &t, flags) && under_way_count(&ap, &board) as i64 >= super::record::count(&co, "autopilot.tasksAtOnce") { return refused(&format!("delegate {}", t.s("id")), "Its tasks at once are full (autopilot.tasksAtOnce)."); }
             // The settings it gives a task are those `autopilot.mayChange` allows, as on `add`; never merge.*, limit.*.
             let may = words(&co, "autopilot.mayChange");
             let mut named: Vec<String> = flags.keys().filter(|k| k.contains('.')).cloned().collect();
             if flags.has("research") { named.push("research.only".into()); }
             if flags.has("chat") { named.push("chat.only".into()); }
             if let Some(n) = named.iter().find(|n| !crate::store::settings::pilot_values::may_change(&may, n)) { return refused(&format!("delegate {} --{n}", t.s("id")), "It may give a task only the settings autopilot.mayChange allows, and never merge.*, limit.* or autopilot.*."); }
+            Ok(Some(co))
+        }
+        // What a task of its own waits for, only under `autopilot.afterYours yes` (after_yours.rs).
+        "after" => {
+            use super::after_yours::{allowed, AFTER};
+            if !allowed(&co) { return refused(cmd, &format!("That command is not one an autopilot wake may run ({AFTER} yes would allow it on its own tasks).")); }
+            let t = task()?;
+            let what = format!("after {}", t.s("id"));
+            if !task_rec(&ap, t.s("id")).is_some_and(|r| r.s("by") == "added") { return refused(&what, "It may set what a task waits for only on the tasks it added."); }
+            if left(&t) { return refused(&what, "That task is left to the human now."); }
+            if t.b("host") { return refused(&what, "It may set what a task waits for only on its own machine."); }
             Ok(Some(co))
         }
         // A task of yours only under `autopilot.answerYours yes`: one at approval after a review that passed, which the

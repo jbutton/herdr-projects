@@ -12,6 +12,7 @@ pub fn after_pass(tasks: &[Task], socket: &str) -> bool {
     if super::far_ask::waits_far(tasks) && crate::store::marks::due("after-far", super::far_ask::EVERY_MS) {
         if crate::runner::inline() { crate::runner::JOBS.with(|j| j.borrow_mut().push(("afterfar".into(), "-".into(), vec![]))); } else { crate::housekeeping::spawn_loose(&["run", "afterfar", "-"]); }
     }
+    crate::autopilot::after_yours::spread(socket); // an autopilot's tasks behind one queued after yours hold no slot
     let mut woke = false;
     for t in tasks.iter().filter(|t| t.s("stage") == STAGE && crate::herdr::cli::same_socket(t.at("link").s("socket"), socket) && !t.b("archivedAt")) { if refresh(t.s("id")) { woke = true; } }
     woke
