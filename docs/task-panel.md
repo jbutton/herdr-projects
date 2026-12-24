@@ -192,7 +192,7 @@ coordinator, in the same form:
 
 - **Status**: `State` (its chat's, `idle` or `working`; on [autopilot](autopilot.md), autopilot's word), `Last`, its
   latest message as the chat shows it, and while on, `Goal` and `Today` (`2 of 5 added · 1 of 2 under way`).
-- **Settings**: `Agent` (its program, model and effort), and while on, `Wakes`, `Limits`, `May set`, `May touch` and the
+- **Settings**: `Agent` (its program, model and effort), and while on, `Wakes`, `Limits`, `May set`, `May touch`, `May wait for` and the
   rest, in plain words. `*` marks this time's values, with `* this time only` under them.
 - While autopilot is off, nothing of it shows.
 - A `coordinator.*` value changed while its chat runs says `from its next fresh chat`, here and on its settings page.

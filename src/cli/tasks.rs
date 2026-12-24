@@ -53,9 +53,9 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
             // On another machine the board knows (remote/add.rs); in an autopilot turn within its limits (autopilot/add.rs).
             if let Some(on) = flag("on") { return add_on(&on, &rest(1), opts, flags.b("delegate"), pilot.as_ref()); }
             // In an autopilot turn: within its limits, and started at once by `autopilot.startAtOnce` (autopilot/add.rs).
-            let (t, start, dropped) = match &pilot {
-                Some(co) => { let a = crate::autopilot::add::add(co, &here, &rest(1), opts, after.as_deref().unwrap_or(&[]), flags.b("delegate"))?; (a.task, a.start, crate::autopilot::add::dropped_words(&a.dropped)) }
-                None => (filing::add(&here, &rest(1), opts)?, false, String::new()),
+            let (t, start, dropped, limit) = match &pilot {
+                Some(co) => { let a = crate::autopilot::add::add(co, &here, &rest(1), opts, after.as_deref().unwrap_or(&[]), flags.b("delegate"))?; (a.task, a.start, crate::autopilot::add::dropped_words(&a.dropped), a.pilot) }
+                None => (filing::add(&here, &rest(1), opts)?, false, String::new(), None),
             };
             // Added from a coordinator's pane, in any turn: its own, which its autopilot's `added` never wakes it for.
             if let (None, Some(co)) = (&pilot, crate::autopilot::turn::caller()) { crate::store::tasks::set(t.s("id"), json!({ "coordinator": co.settings_key() }))?; }
@@ -65,8 +65,8 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
             let after = after.filter(|d| !d.is_empty());
             if let Some(d) = &after { crate::store::tasks::set(t.s("id"), json!({ "after": d }))?; }
             let on = if flags.b("delegate") || tab || start {
-                let d = start::delegate(t.s("id"), vec![])?;
-                let how = crate::after::waiting_words(&d).map(|w| format!(", it {w}")).unwrap_or_else(|| ", an agent is on it".into());
+                let d = start::delegate_with(t.s("id"), vec![], crate::after::Wait { pilot: limit, ..Default::default() })?;
+                let how = crate::after::waiting_words(&d).or_else(|| crate::shown::queue::waits_pilot(&d).then(|| format!("is {}", crate::shown::queue::PILOT))).map(|w| format!(", it {w}")).unwrap_or_else(|| ", an agent is on it".into());
                 format!("{how}{}", if tab { format!(" (the message was sent with {})", key_name("delegate")) } else { String::new() })
             } else if let Some(d) = &after { format!(", it will wait for {} to be done once it is delegated", crate::after::names(d)) } else { String::new() };
             (shown_of(t.s("id")), format!("{}: added{}{on}{}{dropped}", t.s("id"), if crate::chat_only::is_chat(&t) { " as chat only" } else if is_research(&t) { " as research only" } else { "" }, title_note(&rest(1))))
@@ -107,7 +107,9 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "delegate" => {
             let (mut settings, research) = pick_choices(flags);
             if let Some(r) = research { settings.push(("research.only".into(), json!(r))); }
-            let wait = crate::after::Wait { after: flag("after").map(|r| crate::after::refs_of(&r)), now: flags.b("now") };
+            let wait = crate::after::Wait { after: flag("after").map(|r| crate::after::refs_of(&r)), now: flags.b("now"), pilot: None };
+            // In an autopilot turn: never past a task of yours it waits for (autopilot/after_yours.rs).
+            let wait = match &pilot { Some(co) => crate::autopilot::after_yours::delegate(co, &need(1, "an id")?, wait)?, None => wait };
             let t = start::delegate_with(&need(1, "an id")?, settings, wait)?;
             let anyway = flags.b("now") && t.at("windowOk").is_object(); // started outside its run window, as you said
             let how = if let Some(w) = crate::after::waiting_words(&t) { format!("delegated, it {w}") }
@@ -121,7 +123,8 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         }
         "after" => {
             let refs = if flags.b("clear") { Some(vec![]) } else if pos.len() > 2 { Some(crate::after::refs_of(&rest(2))) } else { None };
-            let (t, msg) = crate::after::change::change(&need(1, "an id")?, refs)?;
+            let limit = match (&pilot, &refs) { (Some(co), Some(r)) => crate::autopilot::after_yours::change(co, &need(1, "an id")?, r)?, _ => None };
+            let (t, msg) = crate::after::change::change(&need(1, "an id")?, refs, limit)?;
             (shown_of(t.s("id")), msg)
         }
         "tell" => {

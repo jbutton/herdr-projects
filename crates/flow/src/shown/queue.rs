@@ -23,8 +23,8 @@ pub fn places<'a>(all: impl IntoIterator<Item = &'a Obj>) -> Vec<(String, i64)> 
     let all: Vec<&Obj> = all.into_iter().collect();
     let mut sockets: Vec<&str> = vec![];
     for s in all.iter().filter(|t| t.s("stage") == "queued").map(|t| t.at("link").s("socket")) { if !sockets.iter().any(|x| crate::herdr::cli::same_socket(x, s)) { sockets.push(s); } }
-    // A task held back (for its window, for extra usage) waits for no slot: it has no place.
-    sockets.into_iter().flat_map(|s| order(all.iter().copied(), s).into_iter().filter(|t| !waits_usage(t) && !waits_window(t)).enumerate().map(|(n, t)| (t.t("id"), n as i64 + 1)).collect::<Vec<_>>()).collect()
+    // A task held back (for its window, for extra usage, for its autopilot's limit) waits for no slot: it has no place.
+    sockets.into_iter().flat_map(|s| order(all.iter().copied(), s).into_iter().filter(|t| !waits_usage(t) && !waits_window(t) && !waits_pilot(t)).enumerate().map(|(n, t)| (t.t("id"), n as i64 + 1)).collect::<Vec<_>>()).collect()
 }
 /// Writes each waiting task's place as `queuePlace` on the board's rows (and their attempts), and takes it off the rest.
 pub fn number(rows: &mut [Obj]) {
@@ -43,8 +43,10 @@ pub fn waits_disk(r: &Obj) -> bool { r.s("stage") == "queued" && r.b("diskWait")
 pub fn waits_usage(r: &Obj) -> bool { r.s("stage") == "queued" && r.b("usageWait") && !r.b("archivedAt") }
 /// It is held for its run window (run_window/gate.rs): its own line says until when.
 pub fn waits_window(r: &Obj) -> bool { crate::run_window::gate::start_waits(r) }
-/// What a task in the queue waits for, in words: "waiting for disk space", or "waiting for a free slot".
-pub fn waits_for(r: &Obj) -> &'static str { if waits_disk(r) { DISK } else { WAITING } }
+/// It waited for tasks of yours, and now for a slot of the autopilot that added it (autopilot/after_yours.rs).
+pub fn waits_pilot(r: &Obj) -> bool { crate::autopilot::after_yours::held(r) }
+/// What a task in the queue waits for, in words: "waiting for disk space", "waiting for a slot of its autopilot", or "waiting for a free slot".
+pub fn waits_for(r: &Obj) -> &'static str { if waits_pilot(r) { PILOT } else if waits_disk(r) { DISK } else { WAITING } }
 /// "waiting for a free slot, Q#2", "waiting for disk space, Q#1", or "queued after HSW-6": where a queued task stands, in words.
 pub fn words(r: &Obj) -> String {
     if waits_after(r) { return crate::after::row_line(r); }
@@ -56,5 +58,6 @@ pub fn short(r: &Obj) -> &'static str {
     if waits_disk(r) { DISK } else if waits_usage(r) || crate::usage::words::waits_window(r) { USAGE } else if waits_window(r) || crate::run_window::words::paused(r) { crate::run_window::words::WAITS } else { crate::status_words::QUEUED }
 }
 pub const WAITING: &str = "waiting for a free slot";
+pub const PILOT: &str = "waiting for a slot of its autopilot";
 pub const DISK: &str = "waiting for disk space";
 pub const USAGE: &str = "waiting for the usage window";
