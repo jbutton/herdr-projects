@@ -315,7 +315,7 @@ each. This copy makes no version tags yet, so the list is one section.
   ([#86](https://github.com/jbutton/herdr-projects/pull/86), [how work gets done](docs/how-work-gets-done.md))
 - `autopilot.afterYours` (off by default): a coordinator on autopilot may queue a task of its own after tasks of yours in
   its area, with `add --after` or `after`, so what should follow your running task no longer waits until you next write.
-  It counts against the tasks a day when it is added, holds none of the tasks at once while it waits, and starts by
-  itself into a free one. If your task fails, is stopped or is archived without being done, it waits for you.
+  It counts against the tasks a day when it is added, holds none of the tasks at once while it waits (nor do its
+  tasks chained behind it), and starts by itself into a free one. If your task fails, is stopped or is archived without being done, it waits for you.
   ([#87](https://github.com/jbutton/herdr-projects/pull/87),
   [queued after your tasks](docs/autopilot.md#queued-after-your-tasks))

@@ -282,7 +282,7 @@ on with other values.
 
 **How it counts, everywhere:** tasks **added** today, of `tasksPerDay`, and tasks **under way**, of `tasksAtOnce`: from
 started (or added, when chained) until merged, done, stopped or archived. Waiting for you counts. One queued after a
-task of yours counts as added at once, and as under way only from its start ([below](#queued-after-your-tasks)). Days
+task of yours, or behind such a one, counts as added at once, and as under way only from its start ([below](#queued-after-your-tasks)). Days
 are this machine's.
 
 **What it may look after**: the tasks it added, and under `autopilot.scope all` your to-do tasks it started. Never a task
@@ -372,8 +372,11 @@ does it, and `details <id>` keeps each such command as autopilot's. A stuck task
 
 ### Queued after your tasks
 
-**`autopilot.afterYours yes` lets it queue work after tasks of yours.** With the built-in `no`, a task it adds waits only
-for its own tasks: what should follow a running task of yours waits until you next write. With `yes`, in a wake's turn:
+**`autopilot.afterYours yes` lets it queue work after tasks of yours.** With the built-in `no`, a task it
+adds under `autopilot.startAtOnce yes` waits only for its own tasks, and `after` is refused: what should follow a running
+task of yours waits until you next write. Under `no` nothing checks what a `delegate <id> --after` of its own task names,
+nor an `add --after` under `autopilot.startAtOnce no`; a task queued so holds a slot while it waits, as any chained one.
+With `yes`, in a wake's turn:
 
 - **`add "<title>" --after <id>[,<id>…]`** also takes tasks of yours in its area, with or without `--delegate`. Under
   `autopilot.startAtOnce yes` the task is queued at once; under `no`, without `--delegate`, the wait is only its
@@ -389,6 +392,9 @@ an open board hears that machine.
 holds no slot of `autopilot.tasksAtOnce`, so it can be queued with all of them taken, and other work goes on beside it.
 Once everything it waits for is done, it takes a slot before anything starts for it.
 
+**Its tasks chained behind such a one** (`Three` after `Two` after `One` after yours) count the same: no slot while they
+wait, one each before they start, however and whenever the chain was made. So they never keep the first from starting.
+
 **Several that become free together** start only as far as `autopilot.tasksAtOnce` has room, the one added first going
 first. The rest stay queued and say `waiting for a slot of its autopilot`; each starts by itself as one of its
 coordinator's tasks is over. A free slot of `board.agents` is needed as for any task. You need not wait:
@@ -402,8 +408,8 @@ past a task of yours that is not done: `--now`, dropping the wait, and changing 
 refused, and once your task went wrong so is any change that leaves it out. That holds for a task already queued also
 after the setting is turned off.
 
-`autopilot show` says it in a line of its own (`May wait for: its own tasks and yours in its area`), and names the tasks
-queued so. While it has one, it is not idle: its timer wakes it only when the board changed.
+`autopilot show` says it in a line of its own (`May wait for: its own tasks and yours in its area`; with `no`, what is
+checked and what is not), and names the tasks queued so. While it has one, it is not idle: its timer wakes it only when the board changed.
 
 ## Its settings
 

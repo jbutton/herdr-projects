@@ -2,13 +2,16 @@
 //! (`add --after`, `after`, `delegate --after`). It counts as added that day, holds no slot of `autopilot.tasksAtOnce`
 //! while it waits, and starts only into a free one: several that become free together go one by one, the first added
 //! first. One of yours that went wrong keeps it waiting for you, and no command of a wake starts it past that. With
-//! `no` it is all refused as before, and the refusal names the setting.
+//! `no` it is as it was: refused on an add that starts at once and on `after`, the refusal naming the setting.
 use crate::common;
 use common::pilot::*;
 use common::*;
 use serde_json::json;
 use sw::coordinator::co::Co;
 use sw::json::*;
+
+/// Its own tasks chained behind one queued after yours.
+mod chain;
 
 const YES: [&str; 2] = ["--autopilot.afterYours", "yes"];
 /// On, its wake typed in and its turn still going: what follows runs in its pane, in that turn.
@@ -61,7 +64,7 @@ fn off_an_add_after_a_task_of_yours_is_refused_and_names_the_setting() {
     assert_eq!(under(&co), 2);
     let r = refused(&["after", &next, &a]);
     assert!(r.contains("Refused in an autopilot wake: after") && r.contains("autopilot.afterYours yes would"), "{r}");
-    assert!(show().contains("\nMay wait for: only its own tasks\n"), "{}", show());
+    assert!(show().contains("\nMay wait for: only its own tasks on an add (autopilot.afterYours no; what a delegate --after names is not checked)\n"), "{}", show());
     in_pane(&w, "");
 }
 
@@ -77,7 +80,7 @@ fn on_a_task_queued_after_yours_is_its_own_holds_no_slot_and_starts_by_itself() 
     assert_eq!((record(&co).i("added"), under(&co)), (1, 0), "counted as added, no slot while it waits");
     let s = show();
     assert!(s.contains("\nMay wait for: its own tasks and yours in its area\n"), "{s}");
-    assert!(s.contains(&format!("Queued after the human's tasks (no slot until they start): {}", short(&next))), "{s}");
+    assert!(s.contains(&format!("Queued after the human's tasks, or behind one that is (no slot until they start): {}", short(&next))), "{s}");
     // the wait gives it no right over the task it waits for
     for c in [vec!["approve", &a], vec!["retry", &a], vec!["stop", &a], vec!["tell", &a, "hi"], vec!["finish", &a], vec!["archive", &a]] { refused(&c); }
     // a slot is still there for a task that starts now; with it taken, one more may still be queued, none started
@@ -255,4 +258,17 @@ fn the_setting_is_yours_alone_and_queued_work_of_its_own_keeps_it_from_counting_
     assert!(!idle(), "it has work queued");
     in_pane(&w, "");
     ok(&["set", "autopilot.afterYours", "no", "--project-coordinator", "proj"]);
+}
+
+#[test]
+fn off_what_a_delegate_names_is_not_checked_as_before_and_show_says_so() {
+    let w = pilot_world();
+    let a = yours(&w, "Yours");
+    let co = in_wake(&w, &["--autopilot.startAtOnce", "no"]);
+    let id = ok(&["add", "Own", "--repo", "proj"]).split(':').next().unwrap().to_string();
+    assert!(ok(&["delegate", &id, "--after", &a]).contains("it is queued after"));
+    assert!(ok(&["add", "Own too", "--repo", "proj", "--delegate", "--after", &a]).contains("it is queued after"));
+    assert_eq!(under(&co), 2, "each holds a slot while it waits, as before");
+    assert!(show().contains("\nMay wait for: any task, on an add or a delegate --after, not checked (autopilot.afterYours no)\n"), "{}", show());
+    in_pane(&w, "");
 }
