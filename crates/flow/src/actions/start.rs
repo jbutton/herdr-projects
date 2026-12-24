@@ -125,8 +125,9 @@ pub fn delegate_with(id: &str, asked: Vec<(String, Value)>, w: Wait) -> Res<Task
         // One archiving removed the worktree of may still have its branch at origin: the new round takes another name.
         if t.b(REMOVED) && flow::git::cleaned_up(t) && t.b("branch") { let mut past = strings(t.at("pastBranches")); past.push(t.t("branch")); t.put("pastBranches", past); }
         if flow::git::cleaned_up(t) { old = owns(t); for k in FRESH { t.del(k); } t.put("link", json!({})); }
-        // Queued after tasks of yours by an autopilot: under its limit until it starts, or until you say `--now`.
-        match &w.pilot { Some(p) if !w.now => { t.put(MARK, p.as_str()); } _ => if w.now || !pilot_queued(t) { t.del(MARK); } }
+        // Queued after tasks of yours by an autopilot: under its limit until it starts, or until you say `--now`
+        // or drop the wait.
+        match &w.pilot { Some(p) if !w.now => { t.put(MARK, p.as_str()); } _ => if w.now || !pilot_queued(t) || deps.as_ref().is_some_and(|d| d.is_empty()) { t.del(MARK); } }
         t.put("on", Value::Null);
         fresh_list(t); // a new start is `worker.agent` again, with its whole fallback list before it
         // Attempts of an earlier round that none was chosen from: it starts over.

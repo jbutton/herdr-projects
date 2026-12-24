@@ -3,7 +3,7 @@
 //! built-in value, only for its own. Such a task is marked with its coordinator (`pilotAfter`): it holds no slot of
 //! `autopilot.tasksAtOnce` while it waits, and once its wait is over it takes one before anything starts for it
 //! (`release`, asked by actions/start.rs), the first added first. The mark then goes, and it counts as any task under
-//! way; your own `delegate --now` or `after --clear` takes it off too, as your word is not held to autopilot's limit. The
+//! way; your own `delegate --now`, or dropping the wait, takes it off too, as your word is not held to autopilot's limit. The
 //! wait gives no right over the task waited for, and a wake may not start its task past one of yours that is not done.
 use super::add::LOCK;
 use super::care::{in_area, under_way_count};
@@ -80,7 +80,7 @@ pub fn delegate(co: &Co, id: &str, w: Wait) -> Res<Wait> {
     let next = match &w.after { Some(r) if allowed(co) || t.b(MARK) => Some(checked(Some(t.s("id")), r)?), _ => None };
     if let (Some(n), true) = (&next, allowed(co)) { may_wait(co, &ap, &format!("delegate {}", t.s("id")), n)?; }
     if let Some(why) = past_yours(co, &ap, &t, next.as_deref(), w.now) { crate::refuse!("Refused in an autopilot wake: delegate {}. {why}", t.s("id")); }
-    let pilot = mark(co, &ap, &next.unwrap_or_else(|| after_of(&t)));
+    let pilot = mark(co, &ap, &next.unwrap_or_else(|| after_of(&t))).or_else(|| queued(&t).then(|| t.t(MARK)));
     Ok(Wait { pilot, ..w })
 }
 /// A wake's `after`, checked: whose limit the task starts under. One queued under it stays so, whatever it now waits for.

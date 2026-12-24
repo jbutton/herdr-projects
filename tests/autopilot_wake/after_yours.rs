@@ -205,7 +205,9 @@ fn one_held_for_a_slot_keeps_its_attempts_unmade_and_starts_at_once_on_your_word
     let b = yours(&w, "Yours too"); in_pane(&w, &pane_of(&co)); let last = queued("Last", &b); in_pane(&w, "");
     to(&b, "done"); housekeep(&w);
     assert_eq!(stage(&last), "queued");
-    ok(&["delegate", &last, "--now"]);
+    ok(&["delegate", &last]);
+    assert_eq!(stage(&last), "queued", "delegated again, it keeps its place under the limit");
+    ok(&["delegate", &last, "--after", "none"]);
     assert_eq!((stage(&last).as_str(), under(&co)), ("starting", 2));
 }
 
