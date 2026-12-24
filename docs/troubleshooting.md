@@ -146,6 +146,7 @@ task panel ends in `Kept:` and says why:
 | `(its space is in use in another of its panes: <process> (pid <n>) runs in it)` | a command runs in another pane of its space | end it, or close that pane |
 | `(its space is in use: herdr cannot tell whether its agent works, …)` | Herdr calls the agent's status unknown, and the rest of the line says what is not settled yet (its screen still moves, its last turn has not ended) | nothing: it closes once the agent has been still a while |
 | `(its space is in use: herdr does not answer for its agent)` (or `for its space`) | Herdr did not answer | nothing: it is tried again |
+| `(its clean-up did not start, or was cut off)` | an archived task's worktree was to go (`archive.cleanup`), and the job for it never ran or was ended from outside | its `runner.log` says why; then restore the task and archive it once more |
 | `(its herdr session cannot be reached)` | the Herdr session it ran in is not running | start that session; it is tried again |
 
 - **What `<why>` means**: a process in the agent's own process group is one of its helpers (an MCP server) only when
@@ -153,8 +154,9 @@ task panel ends in `Kept:` and says why:
   MCP server `uv tool run` starts, whose input is `/dev/null`). Otherwise it `streams to the terminal`,
   `is not wired to its agent` (a file, `/dev/null`, a pipe nobody in the agent's group holds), `has its input or output
   closed`, or `cannot be looked at` (the system does not say). A process under the agent in a group of its own (a dev
-  server it started) `runs in a group of its own` (one wired to the agent, or under a helper, is its own, and keeps nothing); one its
-  pane's shell runs `runs in the background of its shell`.
+  server it started) `runs in a group of its own` (one wired to the agent, or under a helper, is its own, and keeps
+  nothing; nor does one Claude Code runs itself with its input wired to Claude Code and its output and errors on
+  `/dev/null`); one its pane's shell runs `runs in the background of its shell`.
 - **`; and 2 more`**: the line names the first thing only. `herdr-projects details <id>` lists every one, under `inUse`.
 - **It names one of the agent's own helpers** (an MCP server, a language server): that is a bug. Please open an issue
   with the `Kept:` line and the `inUse` list of `herdr-projects details <id>`.
@@ -164,6 +166,9 @@ task panel ends in `Kept:` and says why:
   this was fixed, the next pass closes those spaces by itself. The same went for an MCP server started by `uv tool run`
   (`uvx`), named as `… (pid <n>) is not wired to its agent`: its input is `/dev/null`. It is now known by the helper
   that runs it.
+- **A finished Claude Code task used to stay, named as `sh exec (pid <n>) runs in a group of its own`**: that is the git
+  file watcher Claude Code starts for itself. It no longer counts, and the next pass closes those spaces, and archives
+  the tasks `archive.doneAfter` is due for, by itself.
 - **To close one at once**: archive the task (`Ctrl+A`); what is kept on disk stays, and the task says where.
 
 ## Behind main: main could not be fetched

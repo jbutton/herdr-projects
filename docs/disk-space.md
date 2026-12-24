@@ -84,7 +84,11 @@ worktrees of attempts that were not chosen. The task says what happened:
 Removed its worktree (3.4 GB). Its branch work/12-x stays: an agent started on it again gets a new worktree from it.
 Removed its worktree (3.4 GB) and its branch work/12-x: its work has landed.
 Kept: ~/wt/proj/work-12-x (uncommitted changes)
+Kept: ~/wt/proj/work-12-x (its clean-up did not start, or was cut off)
 ```
+
+The last one is said within a minute or so of an archive whose clean-up never ran, or was ended from outside before it was
+through. Why is in the task's `runner.log` ([what to look at](troubleshooting.md)).
 
 One that was kept is not tried again by itself: settle what it says, then restore the task and archive it once more.
 

@@ -1,9 +1,9 @@
 //! What a task's agent launched in its pane, to end when the task is stopped: the pane's whole process tree below its
 //! shell, split into the pane's own (its shell, the agent, the agent's helpers and what they run, procs.rs's rule, and
 //! what its program started with itself, with_agent.rs) and what the agent launched (a command in its group that is no
-//! helper, one in a group of its own not wired to it, a job of the shell, and everything those run).
+//! helper, one in a group of its own that is not the agent's own, a job of the shell, and everything those run).
 use super::cli::kids;
-use super::procs::{helpers, wiring, Wiring};
+use super::procs::{helpers, own};
 use super::with_agent::{shared, started_with};
 use super::Herdr;
 use crate::json::*;
@@ -29,6 +29,7 @@ fn front(api: &Herdr, id: &str, agent: &str) -> Option<Front> {
 /// The pane's tree, with the program `agent` at its front. None: herdr does not say what runs in it.
 pub fn tree(api: &Herdr, id: &str, agent: &str) -> Option<Tree> {
     let Front { shell, front, roots } = front(api, id, agent)?;
+    let kind = agent;
     let agent: Vec<i64> = roots.iter().copied().filter(|p| Some(*p) != shell && !agent.is_empty()).collect(); // no agent there: a program of yours
     let with = started_with(&agent);
     // roots: the shell and the agent itself, whose other processes are each looked at; helpers keep what they run
@@ -44,7 +45,7 @@ pub fn tree(api: &Herdr, id: &str, agent: &str) -> Option<Tree> {
             if with.contains(&c) { if !shared(c) { queue.push(c); } continue; } // what the shared one runs may be another agent's
             queue.push(c);
             if launched.contains(&p) { launched.push(c); }
-            else if helpers.contains(&p) || wiring(c, &front) == Wiring::Agent { helpers.push(c); } // a helper in a group of its own
+            else if helpers.contains(&p) || own(c, &front, kind, agent.contains(&p)) { helpers.push(c); } // a helper in a group of its own
             else { launched.push(c); }
         }
     }

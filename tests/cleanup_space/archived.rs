@@ -12,6 +12,8 @@ use sw::store::settings::{change::set_value, lookup::Scope};
 
 /// Work git's status does not show, and a task archived while its plan waits.
 mod more;
+/// The clean-up started by the real program, and one that never ran.
+mod started;
 
 fn on(scope: &Scope) { set_value("archive.cleanup", &json!(true), scope).unwrap(); }
 /// A world with an origin, the setting on, and `merge.by none`: work lands through code review on GitHub.
