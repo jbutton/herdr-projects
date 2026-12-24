@@ -317,5 +317,11 @@ each. This copy makes no version tags yet, so the list is one section.
   file watcher Claude Code keeps running for itself was taken for a command of yours (`Kept: … sh exec (pid …) runs in a
   group of its own`). Tasks kept for that reason go with the next pass. A command of yours beside it still keeps the
   space open.
-  ([#87](https://github.com/jbutton/herdr-projects/pull/87),
+  ([#88](https://github.com/jbutton/herdr-projects/pull/88),
   [what counts as in use](docs/how-work-gets-done.md))
+- `archive.cleanup` removes the worktree of an archived task again: the command line refused the option its clean-up is
+  started with, so nothing was removed and nothing was said. A task archived meanwhile keeps its worktree: restore it and
+  archive it once more. A clean-up that does not start now says so on the task (`Kept: … (its clean-up did not start, or
+  was cut off)`). Starting a working agent again after it went away failed for the same reason, and works again.
+  ([#88](https://github.com/jbutton/herdr-projects/pull/88),
+  [when a task is archived](docs/disk-space.md#when-a-task-is-archived))

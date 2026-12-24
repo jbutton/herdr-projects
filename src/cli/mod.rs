@@ -81,8 +81,7 @@ fn run(cmd: &str, a: &Args) -> Res<i32> {
         "keeper-work" => return Ok(crate::keeper::keeper_work()),
         "run" => {
             let mut extra: Vec<String> = a.pos.iter().skip(3).cloned().collect();
-            if a.flags.b("force") { extra.push("--force".into()); }
-            if a.flags.b("merged") { extra.push("--merged".into()); }
+            extra.extend(crate::runner::OPTIONS.iter().filter(|o| a.flags.b(o)).map(|o| format!("--{o}")));
             return Ok(crate::jobs::run_job(&pos(1), &pos(2), &extra));
         }
         "open" => { crate::board::place::show(None, false); return Ok(0); }

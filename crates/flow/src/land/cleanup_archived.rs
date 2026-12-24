@@ -1,8 +1,8 @@
 //! `archive.cleanup`: archiving a task removes its worktree, by a done task's clean-up (cleanup.rs) with what an archive
 //! asks besides: nothing is ended for it, so a worktree in use stays; every commit is at a remote or has landed, also
 //! by a squash merge; no merge or rebase is under way; and no other task uses it. Its branch goes only once its work
-//! has landed. The task says what went or why it was kept. A removed one is made again from its branch when an agent
-//! starts on the restored task (delegate/remake.rs).
+//! has landed. The task says what went or why it was kept, also when its clean-up never ran (`never_ran`). A removed
+//! one is made again from its branch when an agent starts on the restored task (delegate/remake.rs).
 use super::cleanup::{cleanup_with, settle_ms, Opts};
 use super::in_use::InUse;
 use crate::clock::now;
@@ -12,22 +12,51 @@ use crate::flow::git::{has_origin, head_of};
 use crate::herdr::busy::found;
 use crate::json::*;
 use crate::leftovers::{procs::{folder_of as pid_folder, in_folder, own_line}, then_say};
-use crate::runner::{claim, release, spawn_claimed};
+use crate::runner::{claim, outside, release, runner_alive, spawn_claimed};
 use crate::store::fetch::quiet_git;
 use crate::store::files::with_lock_wait;
 use crate::store::repos::{branch_of, cwd_of, folder_of, git_out};
 use crate::store::settings::lookup::setting;
-use crate::store::tasks::{get, list, update_wait, Change, ListOpts, Task};
+use crate::store::tasks::{get, list, shared, update_wait, Change, ListOpts, Task};
 use crate::sync;
 use std::path::{Path, PathBuf};
 
 /// How long one waits for the others of its repo: many tasks may be archived in one go.
 const TURN_MS: i64 = 1_800_000;
 const ASK_MS: u64 = 60_000;
+/// On the task from its archive until its clean-up is through: when that was asked for.
+pub const ASKED: &str = "clearAsked";
+/// How long a clean-up asked for may take to start.
+const START_MS: i64 = 30_000;
 
 /// A task was archived: its worktree's clean-up, where the setting asks for one, as a job of its own.
 pub fn after_archive(t: &Task) {
-    if setting("archive.cleanup", Some(t)) == json!(true) && !sync::tree_of(t).is_empty() { spawn_claimed("cleanup", t.s("id"), &["--archived"]); }
+    if setting("archive.cleanup", Some(t)) != json!(true) || sync::tree_of(t).is_empty() { return; }
+    let _ = update_wait(t.s("id"), 10000, |t| { t.put(ASKED, now()); Ok(Change::Write) });
+    spawn_claimed("cleanup", t.s("id"), &["--archived"]);
+}
+/// The housekeeping pass's part: a clean-up that was asked for and has no runner (it did not start, or was ended from
+/// outside) is said on its task, once. It is not tried again by itself, as any other that kept a worktree.
+pub fn never_ran() {
+    let lost = |t: &Task| t.b("archivedAt") && t.b(ASKED) && now() - t.i(ASKED) > START_MS && !runner_alive(t);
+    for t in shared(ListOpts { archived: true, ..Default::default() }).iter().filter(|t| lost(t)) {
+        if outside::asked().iter().any(|(job, id, _)| job == "cleanup" && id == t.s("id")) { continue; } // still to be started
+        let _ = update_wait(t.s("id"), 10000, |t| {
+            if !lost(t) { return Ok(Change::Keep); }
+            t.del(ASKED);
+            let wt = sync::tree_of(t);
+            if !wt.is_empty() { say(t, "", vec![format!("{} (its clean-up did not start, or was cut off)", crate::store::marks::tilde(&wt))]); }
+            Ok(Change::Write)
+        });
+    }
+}
+/// What a clean-up did and what it kept, on the task and in its line; what an earlier one kept is said anew.
+fn say(t: &mut Task, said: &str, kept: Vec<String>) {
+    let was = format!(" Kept: {}", strings(t.at("kept")).join(", "));
+    let msg = if t.b("kept") { t.s("msg").replace(&was, "") } else { t.t("msg") };
+    let said = if kept.is_empty() { said.to_string() } else { then_say(said, &format!("Kept: {}", kept.join(", "))) };
+    t.put("msg", then_say(&msg, &said));
+    if kept.is_empty() { t.del("kept"); } else { t.put("kept", kept); }
 }
 pub fn job(id: &str) {
     let Ok(Some(t)) = claim(id, "cleanup", |_| {}) else { return };
@@ -42,16 +71,12 @@ fn tidy(t: &Task) {
     let gone = !Path::new(wt).exists();
     let no_branch = !remake::has_branch(t);
     let size = match c.freed { Some((n, more)) if n >= 1_000_000 => format!(" ({}{})", if more { "at least " } else { "" }, gb(n)), _ => String::new() };
-    let mut said = if !gone { String::new() }
+    let said = if !gone { String::new() }
         else if no_branch { format!("Removed its worktree{size} and its branch {}: its work has landed.", t.s("branch")) }
         else { format!("Removed its worktree{size}. Its branch {} stays: an agent started on it again gets a new worktree from it.", t.s("branch")) };
-    if !c.kept.is_empty() { said = then_say(&said, &format!("Kept: {}", c.kept.join(", "))); }
     let _ = update_wait(id, 10000, |t| {
-        // What an earlier clean-up kept is said anew.
-        let was = format!(" Kept: {}", strings(t.at("kept")).join(", "));
-        let msg = if t.b("kept") { t.s("msg").replace(&was, "") } else { t.t("msg") };
-        t.put("msg", then_say(&msg, &said));
-        if c.kept.is_empty() { t.del("kept"); } else { t.put("kept", c.kept.clone()); }
+        t.del(ASKED);
+        say(t, &said, c.kept.clone());
         if !gone { return Ok(Change::Write); }
         t.put(REMOVED, now()); t.put("tidy", Value::Null);
         // Landed: as a done task that was cleaned up, its next start is a new round.

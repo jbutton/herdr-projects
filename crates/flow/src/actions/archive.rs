@@ -64,7 +64,7 @@ pub fn restore(id: &str) -> Res<Task> {
     let cur = find(id)?;
     update(cur.s("id"), |t| {
         if clearing(t) { return Err(Error::busy(format!("{} is busy cleaning up after its archive. Try again in a moment.", t.s("id")))); }
-        t.put("archivedAt", Value::Null); t.put("restoredAt", crate::clock::now());
+        t.del(crate::land::cleanup_archived::ASKED); t.put("archivedAt", Value::Null); t.put("restoredAt", crate::clock::now());
         if nothing_left(t) { let m = crate::leftovers::then_say(t.s("msg"), &gone_words(t)); t.put("msg", m); }
         Ok(Change::Write)
     })

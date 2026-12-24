@@ -35,6 +35,9 @@ pub fn reap(mut ch: std::process::Child) -> u32 {
     let _ = std::thread::Builder::new().name("reap".into()).stack_size(64 << 10).spawn(move || { let _ = ch.wait(); });
     pid
 }
+/// The options a job is started with (`run <job> <id> --merged`): the command line takes these and hands them on
+/// (cli/flags.rs, cli/mod.rs). One that is not here is refused there, and the job does nothing.
+pub const OPTIONS: [&str; 4] = ["force", "merged", "archived", "relaunch"];
 /// Start a detached runner for one job on one task. Returns at once.
 pub fn spawn_runner(job: &str, id: &str, extra: &[&str]) -> u32 {
     if crate::plan::sandbox::inside::boxed() || outside::hands_over() { return outside::ask(job, id, extra); }

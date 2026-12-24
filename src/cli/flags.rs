@@ -8,7 +8,7 @@ use crate::store::settings_list::SETTINGS;
 
 /// Positional arguments, flags (`--flag value`, `--flag` true, `--no-flag` false), and each flag as it was typed.
 pub struct Args { pub pos: Vec<String>, pub flags: Obj, pub typed: Obj }
-const BOOL: [&str; 19] = ["json", "archived", "all", "done", "delegate", "force", "full", "help", "skill", "research", "chat", "every-repo", "anyway", "now", "clear", "machine", "main-coordinator", "machine-coordinator", "pinned"];
+const BOOL: [&str; 21] = ["json", "archived", "all", "done", "delegate", "force", "merged", "relaunch", "full", "help", "skill", "research", "chat", "every-repo", "anyway", "now", "clear", "machine", "main-coordinator", "machine-coordinator", "pinned"];
 pub fn parse(argv: &[String]) -> Args {
     let (mut pos, mut flags, mut typed) = (vec![], Obj::new(), Obj::new());
     let mut i = 0;
@@ -51,7 +51,7 @@ fn takes(cmd: &str, sub: &str) -> Option<Takes> {
         "docs" => f(&["check", "where", "guard"]),
         "turn-ended" | "statusline" => f(&["id", "role", "token", "round"]),
         "plan-written" => f(&["id", "token"]),
-        "run" => f(&["force", "merged"]),
+        "run" => f(&crate::runner::OPTIONS),
         "add" | "new" => s(ADD),
         "list" | "ls" => f(LIST),
         "report" => f(&["state", "kind", "msg", "title", "progress", "eta", "desc", "repo"]),

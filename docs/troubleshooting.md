@@ -146,6 +146,7 @@ task panel ends in `Kept:` and says why:
 | `(its space is in use in another of its panes: <process> (pid <n>) runs in it)` | a command runs in another pane of its space | end it, or close that pane |
 | `(its space is in use: herdr cannot tell whether its agent works, …)` | Herdr calls the agent's status unknown, and the rest of the line says what is not settled yet (its screen still moves, its last turn has not ended) | nothing: it closes once the agent has been still a while |
 | `(its space is in use: herdr does not answer for its agent)` (or `for its space`) | Herdr did not answer | nothing: it is tried again |
+| `(its clean-up did not start, or was cut off)` | an archived task's worktree was to go (`archive.cleanup`), and the job for it never ran or was ended from outside | its `runner.log` says why; then restore the task and archive it once more |
 | `(its herdr session cannot be reached)` | the Herdr session it ran in is not running | start that session; it is tried again |
 
 - **What `<why>` means**: a process in the agent's own process group is one of its helpers (an MCP server) only when
