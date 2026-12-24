@@ -132,7 +132,7 @@ or whether today's limits have room. **A new day with room counts as a change**,
 least once a day while it has room. What its own turn did wakes nothing: the look is taken when its turn ends.
 
 **An idle autopilot never stalls.** The free look holds the timer only while something of its own is under way
-(working, queued, or waiting for you). Idle, with nothing of its own under way and room in today's limits, the timer
+(working, queued, also after a task of yours, or waiting for you). Idle, with nothing of its own under way and room in today's limits, the timer
 wakes it even when nothing changed: a turn that once declined, or misread a wake, gets another chance. So an idle one
 does not burn a turn every hour for nothing, its wakes whose turn ended with nothing changed are counted in a row: from
 the third on, its timer's gap doubles each time, up to 4 hours (an `autopilot.every` longer than that stays as it is),
@@ -218,7 +218,7 @@ Autopilot: HSW-84 finished, HSW-88 has a question
 
 No goal, no limits and no counts: **its rules say to read its autopilot first in every wake**, as it stands now, with
 `herdr-projects autopilot show` (`--machine`, `--project <repo>`): its state, goal, today's counts, its wakes used today, its tasks under
-way and those that need looking after, the tasks it added in your turns that have a question or whose review ended, under
+way, those queued after yours and those that need looking after, the tasks it added in your turns that have a question or whose review ended, under
 `autopilot.answerYours yes` your tasks that wait with a question and those that are stuck and it may move on, and its settings in plain words (what it may set and
 touch, whether it may say yes or add releases). So a change between wakes is always picked up, and nothing is repeated
 in the chat.
@@ -256,8 +256,11 @@ setting that would allow it.
   the start of its closing note.
 - **`add`**, in its area, within `autopilot.tasksPerDay` and `autopilot.tasksAtOnce`. A setting on it that
   `autopilot.mayChange` does not allow is not applied, and the answer names it. With `autopilot.startAtOnce yes` it starts
-  at once, or after one of its own tasks.
+  at once, or after one of its own tasks; under `autopilot.afterYours yes` also after tasks of yours
+  ([below](#queued-after-your-tasks)).
 - **`delegate`** its own tasks, and under `autopilot.scope all` your to-do tasks in its area, on its own machine.
+- **`after`** on a task it added, only under `autopilot.afterYours yes`: what it waits for, shown, set or changed
+  ([below](#queued-after-your-tasks)).
 - **`tell`** the agent of a task it may look after that asks a question; never into a permission prompt, and into an
   approval prompt only as `autopilot.answerYours yes` allows below. Under `autopilot.answerYours yes`, also the agent
   of a task of yours that waits with a question, or that waits at approval after a review that passed, which the
@@ -278,8 +281,9 @@ setting that would allow it.
 on with other values.
 
 **How it counts, everywhere:** tasks **added** today, of `tasksPerDay`, and tasks **under way**, of `tasksAtOnce`: from
-started (or added, when chained) until merged, done, stopped or archived. Waiting for you counts. Days are this
-machine's.
+started (or added, when chained) until merged, done, stopped or archived. Waiting for you counts. One queued after a
+task of yours counts as added at once, and as under way only from its start ([below](#queued-after-your-tasks)). Days
+are this machine's.
 
 **What it may look after**: the tasks it added, and under `autopilot.scope all` your to-do tasks it started. Never a task
 of yours it did not start. One of them **needs looking after** when it failed (the check, the review after its rounds, a
@@ -366,6 +370,41 @@ review, the agent's own error), a task stopped at a limit, a permission prompt, 
 The refusal says which condition is missing. `autopilot show` names the tasks it may move on now, by the command that
 does it, and `details <id>` keeps each such command as autopilot's. A stuck task of yours does not wake it by itself.
 
+### Queued after your tasks
+
+**`autopilot.afterYours yes` lets it queue work after tasks of yours.** With the built-in `no`, a task it adds waits only
+for its own tasks: what should follow a running task of yours waits until you next write. With `yes`, in a wake's turn:
+
+- **`add "<title>" --after <id>[,<id>…]`** also takes tasks of yours in its area, with or without `--delegate`. Under
+  `autopilot.startAtOnce yes` the task is queued at once; under `no`, without `--delegate`, the wait is only its
+  condition until it is delegated.
+- **`after <id> <id>[,<id>…]`** sets or changes what a task it added waits for, in the same way, and so does
+  `delegate <id> --after …`.
+
+A task of yours is one no autopilot added. One outside its area, one another coordinator's autopilot added, an unknown id
+and a wait in a circle are refused. The main Coordinator may name a task on [another machine](#other-machines) only while
+an open board hears that machine.
+
+**How it counts.** The new task is its own. It is one of `autopilot.tasksPerDay` on the day it is added. While it waits it
+holds no slot of `autopilot.tasksAtOnce`, so it can be queued with all of them taken, and other work goes on beside it.
+Once everything it waits for is done, it takes a slot before anything starts for it.
+
+**Several that become free together** start only as far as `autopilot.tasksAtOnce` has room, the one added first going
+first. The rest stay queued and say `waiting for a slot of its autopilot`; each starts by itself as one of its
+coordinator's tasks is over. A free slot of `board.agents` is needed as for any task. You need not wait:
+`delegate <id> --now` starts one without autopilot's limit, as your word is not held to it.
+
+**Nothing changes on your task**, and the wait gives no right to approve, retry, stop or answer it.
+
+**When your task fails, is stopped, or is archived without being done**, the new one waits for you with the reason on its
+row, as any wait does ([when it cannot go on by itself](after.md#when-it-cannot-go-on-by-itself)). A wake may not start it
+past a task of yours that is not done: `--now`, dropping the wait, and changing it so that the task would start are
+refused, and once your task went wrong so is any change that leaves it out. That holds for a task already queued also
+after the setting is turned off.
+
+`autopilot show` says it in a line of its own (`May wait for: its own tasks and yours in its area`), and names the tasks
+queued so. While it has one, it is not idle: its timer wakes it only when the board changed.
+
 ## Its settings
 
 A coordinator has settings as a task has, looked up by the same rule, the nearest answer wins:
@@ -408,6 +447,7 @@ your entry for that repo. While autopilot is on, `Enter` on an autopilot row oth
 | `autopilot.scope` | `own` | `all`: it may also start your to-do tasks |
 | `autopilot.approve` | `no` | it may say yes for its tasks: overrides `merge.by` |
 | `autopilot.answerYours` | `no` | it may answer your tasks' questions, send back one that passed review, or move on a stuck one, in a wake |
+| `autopilot.afterYours` | `no` | it may queue its tasks after yours, in a wake |
 | `autopilot.switchOthers` | `no` | it may turn others on by itself |
 | `autopilot.releases` | `no` | it may add a release task |
 | `autopilot.retries` | `1` | retries of one task before it is left to you |

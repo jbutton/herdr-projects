@@ -18,9 +18,10 @@ use crate::store::tasks::{find, get, Task};
 use std::collections::HashMap;
 
 /// What a delegation says about waiting: the tasks named with `--after` (None: what the task had; an empty list or
-/// `none`: nothing), and `--now`: start it without waiting.
+/// `none`: nothing), and `--now`: start it without waiting. `pilot`: said in an autopilot turn about a wait for a task
+/// of yours, the coordinator whose limit the task starts under (autopilot/after_yours.rs).
 #[derive(Default, Clone, Debug)]
-pub struct Wait { pub after: Option<Vec<String>>, pub now: bool }
+pub struct Wait { pub after: Option<Vec<String>>, pub now: bool, pub pilot: Option<String> }
 /// The stage of a delegated task that waits for others. It holds no slot and nothing runs for it.
 pub const STAGE: &str = "after";
 

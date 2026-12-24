@@ -104,6 +104,19 @@ fn a_task_it_added_on_another_machine_keeps_its_slot_until_seen_over_and_is_look
 }
 
 #[test]
+fn under_after_yours_the_main_coordinator_queues_after_your_task_there_while_a_board_hears_that_machine() {
+    let (w, f) = far_world();
+    main_in_wake(&w, &["--autopilot.afterYours", "yes"]);
+    f.answers("vm-b", "after", &json!({ "ok": true, "host": "vm-b", "tasks": [{ "found": true, "id": "web/3", "name": "WEB-3", "stand": "open", "why": "", "edges": { "web/3": [] }, "names": { "web/3": "WEB-3" }, "handed": {} }] }));
+    let r = refused(&["add", "Next", "--repo", "proj", "--after", "vm-b:web/3"]);
+    assert!(r.contains("outside its area: no open board heard its machine lately"), "{r}");
+    heard(&f, json!([{ "id": "web/3", "title": "Theirs", "stage": "working", "created": sw::clock::now() }]));
+    let said = ok(&["add", "Next", "--repo", "proj", "--after", "vm-b:web/3"]);
+    assert!(said.contains("it is queued after vm-b:WEB-3"), "{said}");
+    in_pane(&w, "");
+}
+
+#[test]
 fn the_door_answers_details_with_the_closing_note_and_a_task_delegated_later_on_another_machine_keeps_its_slot() {
     let (w, f) = far_world();
     let id = w.add("Here");

@@ -77,6 +77,9 @@ start. It waits for you under **needs you**, with the reason on its row (`gtm-sk
 
 Nothing of that is final: get the other task going again, and once it is done the wait goes on by itself.
 
+A coordinator on autopilot may queue its own tasks after yours only under `autopilot.afterYours yes`, and they start
+within its own limit ([autopilot](autopilot.md#queued-after-your-tasks)).
+
 ## Changing it, and starting early
 
 - `herdr-projects after <id> <id>[,<id>…]` sets what a task waits for. On a waiting task, the new list counts from now

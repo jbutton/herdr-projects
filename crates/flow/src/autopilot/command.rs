@@ -44,6 +44,7 @@ fn show(co: &Co) -> (Value, String) {
     let none = |l: Vec<String>| if l.is_empty() { "none".to_string() } else { l.join(", ") };
     let mut said = vec![format!("{}: {}", co.name(), v.s("line")), format!("Now: {}", v.s("status")), format!("Goal: {}", v.s("goal")), format!("Today: {}", v.s("today")),
         format!("Under way: {}", none(busy)), format!("Needs looking after: {}", none(needs))];
+    said.extend(super::after_yours::shown(&ap, &board, &tag));
     // A question of a task it added in a turn of yours: it reads it and tells you, never answers it (asks.rs), unless
     // `autopilot.answerYours yes` lets it answer that one, as every task of yours in its area that asks (yours.rs).
     let may = |t: &Obj| super::yours::may_answer(co, &ap, t);

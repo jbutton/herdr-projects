@@ -15,8 +15,8 @@ pub const IN_A_ROW: i64 = 3;
 /// The longest a backed-off timer waits (an `autopilot.every` longer than this is kept as it is).
 pub const MOST_MS: i64 = 4 * 3_600_000;
 
-/// Nothing of its own under way (working, queued or waiting on you), and room for something new.
-pub fn idle(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> bool { under_way_count(ap, board) == 0 && room(co, ap, board, now) }
+/// Nothing of its own under way (working, queued, also after a task of yours, or waiting on you), and room for something new.
+pub fn idle(co: &Co, ap: &Obj, board: &[Obj], now: i64) -> bool { under_way_count(ap, board) == 0 && super::after_yours::queued_of(ap, board).is_empty() && room(co, ap, board, now) }
 /// Its wakes in a row whose turn changed nothing.
 pub fn runs(ap: &Obj) -> i64 { ap.i("idleRuns") }
 pub fn backed_off(ap: &Obj) -> bool { runs(ap) >= IN_A_ROW }

@@ -1,6 +1,7 @@
 //! Putting an agent on a task: the request, and starting queued tasks while slots are free.
 use super::shared::is_agent_stage;
 use crate::after::{self, Wait};
+use crate::autopilot::after_yours::{held as pilot_held, queued as pilot_queued, release, MARK};
 use crate::clock::now;
 use crate::delegate::remake::REMOVED;
 use crate::err::Res;
@@ -81,8 +82,9 @@ fn may_delegate(t: &Task, socket: &str) -> Res<()> {
     let id = t.t("id");
     if t.s("stage") == "attempts" { crate::fail!("{id} already has its attempts working on it."); }
     if t.s("stage") == "pick" { crate::fail!("{id} waits for you to pick one of its attempts: herdr-projects pick {id} <letter>."); }
-    // One held for its run window has no agent yet: delegated again (`--now`, new settings), it is queued afresh.
-    if (is_agent_stage(t.s("stage")) && !crate::run_window::gate::start_waits(t)) || runner_alive(t) { crate::fail!("{id} already has an agent working on it."); }
+    // One held for its run window, or for its autopilot's limit, has no agent yet: delegated again (`--now`, new
+    // settings), it is queued afresh.
+    if (is_agent_stage(t.s("stage")) && !pilot_held(t) && !crate::run_window::gate::start_waits(t)) || runner_alive(t) { crate::fail!("{id} already has an agent working on it."); }
     if t.b("autoMerge") { crate::fail!("{id} is waiting for an automatic merge. Reply to its agent to cancel that first."); }
     if t.at("link").b("socket") && !same_socket(t.at("link").s("socket"), socket) { crate::fail!("{id} lives in another herdr session. Open the board there."); }
     Ok(())
@@ -123,6 +125,8 @@ pub fn delegate_with(id: &str, asked: Vec<(String, Value)>, w: Wait) -> Res<Task
         // One archiving removed the worktree of may still have its branch at origin: the new round takes another name.
         if t.b(REMOVED) && flow::git::cleaned_up(t) && t.b("branch") { let mut past = strings(t.at("pastBranches")); past.push(t.t("branch")); t.put("pastBranches", past); }
         if flow::git::cleaned_up(t) { old = owns(t); for k in FRESH { t.del(k); } t.put("link", json!({})); }
+        // Queued after tasks of yours by an autopilot: under its limit until it starts, or until you say `--now`.
+        match &w.pilot { Some(p) if !w.now => { t.put(MARK, p.as_str()); } _ => if w.now || !pilot_queued(t) { t.del(MARK); } }
         t.put("on", Value::Null);
         fresh_list(t); // a new start is `worker.agent` again, with its whole fallback list before it
         // Attempts of an earlier round that none was chosen from: it starts over.
@@ -162,9 +166,10 @@ pub fn start_queued(socket: &str) -> Vec<String> {
     // held for its window waits whole, and is split when its window opens. Whether it is held is asked once a pass:
     // one let go between two asks would start whole, its attempts never made.
     let mut held = std::collections::HashMap::new();
+    release(socket); // one that waited for a task of yours takes a slot of its autopilot's first
     for w in list(ListOpts::default()) {
         if w.s("stage") != "queued" || !same_socket(w.at("link").s("socket"), socket) { continue; }
-        let h = crate::run_window::gate::held(&w);
+        let h = pilot_held(&w) || crate::run_window::gate::held(&w);
         held.insert(w.t("id"), h);
         if !h { let _ = crate::attempts::fan_out::fan_out(w.s("id")); }
     }
@@ -177,7 +182,7 @@ pub fn start_queued(socket: &str) -> Vec<String> {
         let max = max_agents();
         for w in waiting {
             // outside its run.window: no slot until it opens (run_window/gate.rs)
-            if held.get(w.s("id")).copied().unwrap_or_else(|| crate::run_window::gate::held(w)) { continue; }
+            if held.get(w.s("id")).copied().unwrap_or_else(|| pilot_held(w) || crate::run_window::gate::held(w)) { continue; }
             if busy >= max { break; }
             if crate::leftovers::room::still_waiting(w) { continue; } // no room on the disk yet: no runner for it
             if crate::usage::gate::held(w) { continue; } // held back for extra usage (usage/gate.rs), or handed to a fallback first

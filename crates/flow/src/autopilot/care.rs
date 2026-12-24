@@ -21,8 +21,9 @@ pub fn in_area(co: &Co, t: &Obj) -> bool {
 fn repo_of(t: &Obj) -> String { if t.b("repo") { t.t("repo") } else { t.s("id").split('/').next().unwrap_or("").to_string() } }
 /// Over: merged, done, stopped by you, or archived. A task over is under way no more.
 pub fn over(t: &Obj) -> bool { t.b("archivedAt") || t.b("mergedAt") || ["done", "stopped"].contains(&t.s("stage")) && !t.b("limitStop") }
-/// Under way: from its start (or its adding, when it waits for others) until it is over. Waiting for you counts.
-pub fn under_way(t: &Obj) -> bool { !over(t) && !["todo", "progress"].contains(&t.s("stage")) }
+/// Under way: from its start (or its adding, when it waits for others) until it is over. Waiting for you counts. One
+/// queued after tasks of yours is not, until it starts (after_yours.rs).
+pub fn under_way(t: &Obj) -> bool { !over(t) && !super::after_yours::queued(t) && !["todo", "progress"].contains(&t.s("stage")) }
 /// Why a task needs looking after: "failed", "asks" (its agent asks a question), "yes" (a yes autopilot may give).
 pub fn need_of(t: &Obj, approve: bool) -> Option<&'static str> {
     if t.b("archivedAt") { return None; }

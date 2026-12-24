@@ -1,7 +1,8 @@
 //! `add` in an autopilot turn: in its area, within `autopilot.tasksPerDay` and `autopilot.tasksAtOnce`, checked,
 //! counted and added under the board's one lock for autopilot's adds (then the coordinator's own), so two quick adds
 //! cannot both pass. A setting on it that `autopilot.mayChange` does not allow is not applied, and the answer names it.
-//! With `autopilot.startAtOnce yes` the task starts at once, or waits after one of its own tasks. The task records which
+//! With `autopilot.startAtOnce yes` the task starts at once, or waits after one of its own tasks; under
+//! `autopilot.afterYours yes` also after one of yours, holding no slot until it starts (after_yours.rs). The task records which
 //! coordinator's autopilot added it, when, and the `autopilot.repoFileWaits` in force.
 use super::care::{under_way_count};
 use super::limits::{board_tasks, today};
@@ -18,7 +19,8 @@ use std::path::Path;
 
 /// The board's one lock for autopilot's adds, taken before the coordinator's.
 pub const LOCK: &str = "autopilot-adds";
-pub struct Added { pub task: Task, pub start: bool, pub dropped: Vec<String> }
+/// `pilot`: whose limit it starts under, when it waits for a task of yours.
+pub struct Added { pub task: Task, pub start: bool, pub dropped: Vec<String>, pub pilot: Option<String> }
 /// What an autopilot task records: who added it, when, and whether a change to the repo's file waits for you.
 pub fn record_of(co: &Co, machine: &str) -> Value {
     json!({ "coordinator": key_of(co), "name": co.name(), "machine": machine, "at": now(), "repoFileWaits": words(co, "autopilot.repoFileWaits") != "no" })
@@ -36,8 +38,12 @@ pub fn add(co: &Co, here: &Path, title: &str, mut o: AddOpts, after: &[String], 
         let ap = super::record::get(co);
         let t = today(co, &ap, &board, now());
         if !t.adds_left() { crate::refuse!("Refused in an autopilot wake: add. Today's tasks are used: {} (autopilot.tasksPerDay).", t.say()); }
-        if start && under_way_count(&ap, &board) as i64 >= t.at_once { crate::refuse!("Refused in an autopilot wake: add. Its tasks at once are full: {} (autopilot.tasksAtOnce).", t.say()); }
-        if words(co, "autopilot.startAtOnce") == "yes" { if let Some(x) = after.iter().find(|a| super::record::task_rec(&ap, a).is_none()) { crate::refuse!("Refused in an autopilot wake: add --after {x}. A task it adds waits only for its own tasks (autopilot.startAtOnce yes)."); } }
+        let after_yours = super::after_yours::allowed(co);
+        if after_yours { super::after_yours::may_wait(co, &ap, "add", after)?; }
+        // One that waits for a task of yours takes its slot when it starts.
+        let takes = start && !super::after_yours::waits(co, &ap, after);
+        if takes && under_way_count(&ap, &board) as i64 >= t.at_once { crate::refuse!("Refused in an autopilot wake: add. Its tasks at once are full: {} (autopilot.tasksAtOnce).", t.say()); }
+        if !after_yours && words(co, "autopilot.startAtOnce") == "yes" { if let Some(x) = after.iter().find(|a| super::record::task_rec(&ap, a).is_none()) { crate::refuse!("Refused in an autopilot wake: add --after {x}. A task it adds waits only for its own tasks (autopilot.startAtOnce yes); {} yes would also let it wait for tasks of the human's in its area.", super::after_yours::AFTER); } }
         // Only what it may set is set; the rest is said, not applied.
         let may = words(co, "autopilot.mayChange");
         // `--research` is research.only said short: it keeps to the same rule.
@@ -49,8 +55,8 @@ pub fn add(co: &Co, here: &Path, title: &str, mut o: AddOpts, after: &[String], 
         let rec = record_of(co, "");
         let task = update(task.s("id"), |x| { x.put("autopilot", rec.clone()); x.put("coordinator", key_of(co)); Ok(Change::Write) })?;
         let id = task.t("id");
-        change(co, |ap, _| { roll(ap, now()); own_task(ap, &id, "added", now()); let n = ap.i("added") + 1; ap.put("added", n); true })?;
-        Ok(Added { task, start, dropped: dropped.into_iter().map(|(n, _)| n).collect() })
+        change(co, |ap, _| { roll(ap, now()); own_task(ap, &id, "added", now()); if takes { super::record::with_task(ap, &id, |r| { r.put("starting", true); }); } let n = ap.i("added") + 1; ap.put("added", n); true })?;
+        Ok(Added { task, start, dropped: dropped.into_iter().map(|(n, _)| n).collect(), pilot: super::after_yours::mark(co, &ap, after) })
     })
 }
 /// The answer's words for what was not applied.

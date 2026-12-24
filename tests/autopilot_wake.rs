@@ -8,6 +8,8 @@ use serde_json::json;
 use sw::coordinator::co::Co;
 use sw::json::*;
 
+/// `autopilot.afterYours`: a task of its own queued after one of yours, and how it counts.
+mod after_yours;
 /// The gap after a turn of yours, typed in its terminal or sent through the board; a wake still queued then waits too.
 mod gap;
 /// A message of yours after the wake's own makes the rest of its turn yours; a wake queued as a person's words does not.
