@@ -19,10 +19,11 @@ use crate::json::*;
 use std::path::{Path, PathBuf};
 
 /// What the tick does with a wake typed in: judged by its turn as ever, looked at again later, taken back, or left as
-/// sent though nothing says that it arrived.
+/// sent though nothing says that it arrived (`answered`: its conversation cannot be read, but a turn ended since).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Fate { AsEver, Later, Lost, Unsure }
-/// Its words in the saved conversation: there, not there (`since`: something else was written after they were typed),
+pub enum Fate { AsEver, Later, Lost, Unsure { answered: bool } }
+/// Its words in the saved conversation: there, not there (`since`: the conversation it is in now has something else,
+/// written after they were typed),
 /// or nothing to read.
 enum Found { There, Not { since: bool }, Unknown }
 
@@ -36,28 +37,29 @@ pub fn fate(co: &Co, c: &Obj, look: &Option<(bool, Value, bool)>, now: i64) -> F
     if !old && !ran { return Fate::AsEver; }
     match found(co, c, t) {
         Found::There => Fate::AsEver,
-        Found::Unknown => if ran { Fate::AsEver } else { Fate::Unsure },
+        Found::Unknown => Fate::Unsure { answered: ran },
         Found::Not { .. } if !old || pumping(c) || c.b("typed") || !(rests || gone(co, c)) => Fate::Later,
-        Found::Not { since } => if ran && !since { Fate::Unsure } else { Fate::Lost },
+        Found::Not { since } => if ran && !since { Fate::Unsure { answered: false } } else { Fate::Lost },
     }
 }
 /// herdr answers, and names no agent in its pane: its program has ended.
 fn gone(co: &Co, c: &Obj) -> bool { !c.b("pane") || matches!(Herdr::new(Some(co.socket.clone())).agent_get(c.s("pane")), Ok(None)) }
 /// Looked for in its conversation, in the one it may have gone on in since (`/clear` begins another), and in every other
-/// of the same folder written since the wake was queued.
+/// of the same folder written since the wake was queued. Those others may be your own chats (a project coordinator works
+/// in the repo's folder): they can show that it arrived, never that its own conversation is up to date.
 fn found(co: &Co, c: &Obj, t: &Value) -> Found {
     if t.b("checked") { return Found::There; }
     let (kind, cwd, queued) = (c.at("run").s("kind"), home(co), t.i("queuedAt"));
     let Some(own) = file_of(kind, c.so("transcript").map(Path::new), c.s("session"), &cwd) else { return Found::Unknown };
-    let mut files = vec![own.clone()];
-    files.extend(active(co, c).and_then(|s| file_of(kind, None, &s, &cwd)));
+    let current = active(co, c).and_then(|s| file_of(kind, None, &s, &cwd)).unwrap_or_else(|| own.clone());
+    let mut files = vec![own.clone(), current.clone()];
     files.extend(beside(&own, queued));
     files.sort(); files.dedup();
     let said: Vec<Option<bool>> = files.iter().map(|f| said_to(kind, Some(f), "", &cwd, t.s("text"), queued)).collect();
     if said.contains(&Some(true)) { return Found::There; }
     if said.contains(&None) { return Found::Unknown; }
     let typed_at = t.i("typedAt");
-    Found::Not { since: files.iter().any(|f| tail_lines(f, TAIL).is_ok_and(|rows| rows.iter().any(|e| when(e.at("timestamp")) >= typed_at))) }
+    Found::Not { since: tail_lines(&current, TAIL).is_ok_and(|rows| rows.iter().any(|e| when(e.at("timestamp")) >= typed_at)) }
 }
 fn beside(own: &Path, since: i64) -> Vec<PathBuf> {
     let late = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).is_some_and(|d| d.as_millis() as i64 >= since);

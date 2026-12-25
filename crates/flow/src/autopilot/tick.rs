@@ -66,7 +66,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
         };
         let judge = |ap: &mut Obj, answered: bool| {
             let mut w = ap.arr("wakes").to_vec();
-            if let Some(last) = w.last_mut() { last["answered"] = json!(answered); if fate == Fate::Unsure && ap.at("wake").b("typedAt") { last["unsure"] = json!(true); } }
+            if let Some(last) = w.last_mut() { last["answered"] = json!(answered); if matches!(fate, Fate::Unsure { .. }) && ap.at("wake").b("typedAt") { last["unsure"] = json!(true); } }
             ap.put("wakes", w);
             count_one(ap, answered);
         };
@@ -84,7 +84,7 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
             if *rest && !seq.is_null() && mark.i("run") == c.i("startedAt") && *seq != *mark.at("seq") && c.b("typedId") && c.s("typedId") != ap.s("seenId") && fate != Fate::Later {
                 let typed = ap.at("wake").b("typedAt");
                 ended_at(ap, c, typed);
-                if typed { judge(ap, fate != Fate::Unsure); ap.put("wake", Value::Null); }
+                if typed { judge(ap, fate != Fate::Unsure { answered: false }); ap.put("wake", Value::Null); }
             } else if another { ap.put("gapFrom", now); } // typed in its terminal: for the gap only, not the timer or its look
             // Such a turn runs, or just ended, while a wake waits in the queue: it would go in amid your conversation.
             if (*working || another) && !pumping(c) { pull_back(c, ap, true); }

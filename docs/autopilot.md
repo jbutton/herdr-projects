@@ -239,9 +239,10 @@ would start it.
   with what came in meanwhile. Its words, if they still stand in the input box, are taken out first. If the box holds
   anything else too, nothing in it is sent or deleted, and the next wake waits until you send or clear it.
 - **No wake is sent twice.** One that is in the conversation is never sent again, however long its turn takes. While the
-  program works, the board waits and looks again once it rests. If the conversation cannot be read, or holds nothing
-  of a turn that ended, the board cannot tell: it does not send the wake again, and the panel's list of wakes says
-  `unanswered, not known to have arrived`.
+  program works, the board waits and looks again once it rests. If the conversation cannot be read (or has no file
+  yet), or holds nothing of a turn that ended, the board cannot tell: it does not send the wake again, and the panel's
+  list of wakes says `unanswered, not known to have arrived`. Where it cannot be read but a turn has ended since, the
+  list says `a turn ended, not known to have arrived`, and the wake does not count as unanswered.
 - **Answered** is a wake whose turn ended within 15 minutes. After `autopilot.needsYouAfter` unanswered in a row (one that never arrived counts too), its state
   is `needs you` (its row's line: `Needs you · …`) and no more wakes are sent until `Ctrl+O` or `autopilot on`. One answered sets the count back to zero.
 - **A start that failed** is not a wake: it counts toward no limit, waits for the gap before the next try, and its row's

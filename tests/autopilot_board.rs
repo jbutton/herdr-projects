@@ -129,6 +129,7 @@ fn a_coordinators_panel_beside_the_list_and_whole_and_nothing_of_autopilot_while
     let panel = |b: &mut Board| b.screen(160).iter().map(|l| l.split('│').nth(1).unwrap_or("").to_string()).collect::<Vec<_>>().join("\n");
     let t = panel(&mut b);
     assert!(t.contains("proj's coordinator") && t.contains("Status") && t.contains("Settings") && !t.contains("autopilot"), "off: nothing of autopilot: {t}");
+    w.script(json!({ "coordinator": [{ "said": "Hello." }] }));
     ok(&["autopilot", "on", "--project", "proj", "--goal", "Docs stay current", "--autopilot.tasksPerDay", "3"]);
     tick(&w); tick(&w); b.load(); let t = b.screen(160).join("\n");
     assert!(t.contains("proj's coordinator [autopilot]") && t.contains("Goal") && t.contains("Docs stay current") && t.contains("0 of 3 added · 0 of 2 under way"), "{t}");
@@ -138,6 +139,9 @@ fn a_coordinators_panel_beside_the_list_and_whole_and_nothing_of_autopilot_while
     sw::autopilot::record::change(&proj(&w), |ap, _| { let mut l = ap.arr("wakes").to_vec(); l[0]["answered"] = json!(false); l[0]["unsure"] = json!(true); ap.put("wakes", l); true }).unwrap();
     b.load(); let t = b.screen(160).join("\n");
     assert!(t.contains("unanswered, not known to have arrived"), "{t}");
+    sw::autopilot::record::change(&proj(&w), |ap, _| { let mut l = ap.arr("wakes").to_vec(); l[0]["answered"] = json!(true); ap.put("wakes", l); true }).unwrap();
+    b.load(); let t = b.screen(160).join("\n");
+    assert!(t.contains("a turn ended, not known to have arrived"), "{t}");
     b.press(&["esc"]); assert!(!b.s.full);
 }
 

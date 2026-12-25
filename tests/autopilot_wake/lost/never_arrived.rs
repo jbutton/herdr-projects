@@ -24,6 +24,13 @@ fn file(co: &Co) -> PathBuf {
 /// A message to it, as Claude Code saves it.
 fn line(text: &str, typed: bool) -> String { json!({ "type": "user", "timestamp": sw::clock::iso(sw::clock::now()), "promptSource": if typed { "typed" } else { "system" }, "origin": { "kind": if typed { "human" } else { "task-notification" } }, "message": { "role": "user", "content": text } }).to_string() }
 fn save(file: &PathBuf, line: &str) { writeln!(std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap(), "{line}").unwrap(); }
+/// The same in another conversation of its folder, written now.
+fn save_beside(co: &Co, line: &str) {
+    let other = file(co).with_file_name("11111111-2222-4333-8444-555555555555.jsonl");
+    save(&other, line);
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(sw::clock::now() as u64);
+    std::fs::File::options().write(true).open(&other).unwrap().set_modified(at).unwrap();
+}
 /// On, its first wake answered and saved: a quiet coordinator with a gap of 10 minutes and no timer.
 fn quiet(w: &World) -> Co {
     let co = proj(w);
@@ -162,6 +169,30 @@ fn a_turn_that_ended_with_nothing_saved_of_it_is_waited_for_and_never_sent_again
 }
 
 #[test]
+fn a_chat_of_yours_in_the_same_folder_says_nothing_of_a_turn_that_was_not_saved() {
+    let w = pilot_world();
+    let (co, _) = swallowed(&w);
+    end_turn(&w, &co); tick(&w);
+    minutes(5); save_beside(&co, &line("What does this repo do?", true));
+    agent(&w, &co, "swallows", json!(false));
+    never_again(&w, &co, 1);
+    let ap = record(&co);
+    assert!(ap.arr("wakes")[1].b("unsure") && ap.arr("pending").is_empty() && ap.i("woke") == 2, "{ap:?}");
+}
+
+#[test]
+fn a_turn_that_ended_while_the_conversation_cannot_be_read_is_marked_as_not_known() {
+    let w = pilot_world();
+    let (co, _) = swallowed(&w);
+    let f = file(&co);
+    std::fs::remove_file(&f).unwrap(); std::fs::create_dir(&f).unwrap();
+    end_turn(&w, &co); tick(&w);
+    never_again(&w, &co, 1);
+    let ap = record(&co);
+    assert_eq!((ap.arr("wakes")[1].at("answered"), ap.arr("wakes")[1].b("unsure"), ap.i("unanswered")), (&json!(true), true, 0), "{ap:?}");
+}
+
+#[test]
 fn a_turn_of_something_else_that_ended_is_no_answer_to_a_lost_wake() {
     let w = pilot_world();
     let (co, id) = swallowed(&w);
@@ -179,10 +210,7 @@ fn a_wake_that_went_into_another_conversation_of_its_folder_arrived() {
     let w = pilot_world();
     let (co, id) = swallowed(&w);
     // `/clear` began a new one, and the wake is its first message
-    let other = file(&co).with_file_name("11111111-2222-4333-8444-555555555555.jsonl");
-    save(&other, &line(&added(&[&id]), true));
-    let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(sw::clock::now() as u64);
-    std::fs::File::options().write(true).open(&other).unwrap().set_modified(at).unwrap();
+    save_beside(&co, &line(&added(&[&id]), true));
     never_again(&w, &co, 1);
     assert_eq!(record(&co).i("woke"), 2);
 }
