@@ -5,7 +5,8 @@
 //! used and whether it is left to you); the reasons waiting (`pending`); the wake in the queue or under way (`wake`);
 //! when its last turn ended (`endAt`), when one typed straight into its terminal did (`gapFrom`: for the gap only) and
 //! the turns finished when it was last seen at rest (`restSeen`); the free look's snapshot (`snap`); unanswered
-//! wakes in a row (`unanswered`, `needsYou`); its last 20 wakes (`wakes`); why it last could not start (`couldNot`); and
+//! wakes in a row, lost ones too (`unanswered`, `needsYou`); the words of the last wake that never arrived (`lost`); its
+//! last 20 wakes (`wakes`; `unsure`: not known to have arrived); why it last could not start (`couldNot`); and
 //! the board events seen.
 use crate::coordinator::co::Co;
 use crate::coordinator::state;

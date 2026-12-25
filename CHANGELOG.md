@@ -331,3 +331,8 @@ each. This copy makes no version tags yet, so the list is one section.
   was cut off)`). Starting a working agent again after it went away failed for the same reason, and works again.
   ([#88](https://github.com/jbutton/herdr-projects/pull/88),
   [when a task is archived](docs/disk-space.md#when-a-task-is-archived))
+- A coordinator on autopilot no longer misses a finished task because its wake got lost (typed in while Claude Code's
+  `/usage` page was open, for example): a wake that is not in the conversation after 15 minutes is sent again, with what
+  came in meanwhile. After three lost in a row its row says `needs you`. Where the board cannot tell whether a wake
+  arrived, it does not send it again, and its panel says so.
+  ([#89](https://github.com/jbutton/herdr-projects/pull/89), [when it wakes](docs/autopilot.md#when-it-wakes))

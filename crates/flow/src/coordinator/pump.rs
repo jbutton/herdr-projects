@@ -210,6 +210,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
             if m.b("autopilot") && crate::autopilot::record::words(co, "coordinator.access") == "ask" { continue; } // it would wait at a permission prompt: the tick takes it back
             // Words you typed into its box and did not send: a wake would go in as one message with them. It waits, and
             // the tick tries again (autopilot/half_typed.rs).
+            if m.b("autopilot") { crate::autopilot::lost::clear_box(co, &api, c.s("pane")); } // a lost wake's own words
             if m.b("autopilot") && crate::autopilot::half_typed::in_box(&api, c.s("pane")) { held = true; continue; }
             let ag = api.agent_get(c.s("pane")).ok().flatten();
             let run = get(co).map(|c| c.i("startedAt")).unwrap_or(0);
@@ -254,7 +255,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                 if !m.b("autopilot") { c.put("last", m.at("said").clone()); c.put("over", over.clone()); c.put("overId", over_id.clone()); } // a wake is no words of yours
                 // Who its turn is on: a task's agent that sent it (coordinator tell), and an autopilot wake (autopilot/).
                 c.put("typedFrom", m.at("sender").clone()); c.put("typedId", id.clone());
-                if m.b("autopilot") { crate::autopilot::wake::typed(c, &m, started); }
+                if m.b("autopilot") { crate::autopilot::wake::typed(c, &m, &words_in, started); }
                 true
             })?;
             // Typed is not sent: if it still sits at its prompt, enter is pressed again (never the words).

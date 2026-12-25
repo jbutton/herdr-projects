@@ -135,6 +135,9 @@ fn a_coordinators_panel_beside_the_list_and_whole_and_nothing_of_autopilot_while
     assert!(t.contains("3 tasks a day") && t.contains("* this time only"), "this time's value is marked: {t}");
     b.press(&["alt+t"]); let t = b.screen(160).join("\n");
     assert!(t.contains("Wakes") && t.contains("Turned on") && t.contains("answered"), "whole, with its last wakes: {t}");
+    sw::autopilot::record::change(&proj(&w), |ap, _| { let mut l = ap.arr("wakes").to_vec(); l[0]["answered"] = json!(false); l[0]["unsure"] = json!(true); ap.put("wakes", l); true }).unwrap();
+    b.load(); let t = b.screen(160).join("\n");
+    assert!(t.contains("unanswered, not known to have arrived"), "{t}");
     b.press(&["esc"]); assert!(!b.s.full);
 }
 

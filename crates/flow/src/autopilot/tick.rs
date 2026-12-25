@@ -1,9 +1,10 @@
 //! Who wakes the coordinators on autopilot: the keeper (and an open board), beside the automations, once a second, so
 //! it works with the board closed. Each tick, for each coordinator on autopilot: the end of its turn is seen, also of
 //! one typed straight into its terminal (a wake answered; one still queued when such a turn runs or ended waits again);
-//! a wake that waited 15 minutes is unanswered; a failed start is said; the board's events and its timer add reasons;
-//! and when nothing holds it back the reasons go out as one wake. Nothing holds it back once: it is awake by its hours,
-//! past `autopilot.gap` since its last turn ended (but for the wake of turning on), under
+//! a wake that waited 15 minutes is unanswered, or was never sent when it is nowhere in the conversation (lost.rs); a
+//! failed start is said; the board's events and its timer add reasons; and when nothing holds it back the reasons go
+//! out as one wake. Nothing holds it back once: it is awake by its hours, past `autopilot.gap` since its last turn
+//! ended (but for the wake of turning on), under
 //! `autopilot.wakesPerDay`, at rest with no message of yours waiting, and with room, a task that needs looking after, a
 //! question of a task it added in a turn of yours (asks.rs) or a review's end (reviewed.rs).
 //! A reason that is only the timer goes only when the free look (look.rs) finds the board changed, or when it is idle
@@ -13,6 +14,7 @@ use super::events::{look as events, reason};
 use super::idle::{idle, noted, timer_gap};
 use super::limits::{board_tasks, room};
 use super::look::snapshot;
+use super::lost::{clear_box, fate, never_sent, Fate};
 use super::record::{change, count, roll, words};
 use super::wake::{merged, pull_back, queue, rewrite, text_of, waiting};
 use crate::coordinator::co::Co;
@@ -45,24 +47,31 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
     super::half_typed::check(co); // a wake glued to words you typed is no wake
     let Some(c) = get(co) else { return };
     let look = seen(co, &c);
+    let (judged, fate) = (c.at("autopilot").at("wake").t("id"), fate(co, &c, &look, now));
     let (approve, retries, when) = (words(co, "autopilot.approve") == "yes", count(co, "autopilot.retries"), words(co, "autopilot.when"));
     let (gap, every, per_day, after) = (ms(&words(co, "autopilot.gap")), ms(&words(co, "autopilot.every")), count(co, "autopilot.wakesPerDay"), count(co, "autopilot.needsYouAfter"));
     let hours = words(co, "autopilot.hours");
     // A coordinator that asks before it acts would wait at a permission prompt: it shows `needs you`, and sleeps.
     let ask_first = words(co, "coordinator.access") == "ask";
-    let mut kick = false;
+    let (mut kick, mut lost) = (false, false);
     let _ = change(co, |ap, c| {
         if !ap.b("on") { return false; }
         roll(ap, now);
+        let fate = if ap.at("wake").s("id") == judged { fate } else { Fate::AsEver };
         let ended_at = |ap: &mut Obj, c: &Obj, wake: bool| { ap.put("endAt", now); ap.put("seenId", c.t("typedId")); let s = snapshot(co, ap, board, now); noted(ap, &s, wake); ap.put("snap", s); };
-        let judge = |ap: &mut Obj, answered: bool| {
-            let mut w = ap.arr("wakes").to_vec();
-            if let Some(last) = w.last_mut() { last["answered"] = json!(answered); }
-            ap.put("wakes", w);
+        let count_one = |ap: &mut Obj, answered: bool| {
             let n = if answered { 0 } else { ap.i("unanswered") + 1 };
             ap.put("unanswered", n);
             if n >= after { ap.put("needsYou", true); }
         };
+        let judge = |ap: &mut Obj, answered: bool| {
+            let mut w = ap.arr("wakes").to_vec();
+            if let Some(last) = w.last_mut() { last["answered"] = json!(answered); if fate == Fate::Unsure && ap.at("wake").b("typedAt") { last["unsure"] = json!(true); } }
+            ap.put("wakes", w);
+            count_one(ap, answered);
+        };
+        // It never arrived: its reasons wait again, for the next wake after the gap.
+        if fate == Fate::Lost { never_sent(ap, c, now); count_one(ap, false); lost = true; }
         // The turn the last message typed in started has ended: a wake's is answered.
         if let Some((rest, seq, working)) = &look {
             let another = super::turn::another_ended(ap, c, *rest, seq);
@@ -72,16 +81,16 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
             if *rest && !seq.is_null() && mark.i("run") == c.i("startedAt") && *seq != *mark.at("seq") && ap.at("turn").s("id") == c.s("typedId") {
                 if let Some(t) = ap.get_mut("turn").and_then(|t| t.as_object_mut()) { t.put("ended", true); }
             }
-            if *rest && !seq.is_null() && mark.i("run") == c.i("startedAt") && *seq != *mark.at("seq") && c.b("typedId") && c.s("typedId") != ap.s("seenId") {
+            if *rest && !seq.is_null() && mark.i("run") == c.i("startedAt") && *seq != *mark.at("seq") && c.b("typedId") && c.s("typedId") != ap.s("seenId") && fate != Fate::Later {
                 let typed = ap.at("wake").b("typedAt");
                 ended_at(ap, c, typed);
-                if typed { judge(ap, true); ap.put("wake", Value::Null); }
+                if typed { judge(ap, fate != Fate::Unsure); ap.put("wake", Value::Null); }
             } else if another { ap.put("gapFrom", now); } // typed in its terminal: for the gap only, not the timer or its look
             // Such a turn runs, or just ended, while a wake waits in the queue: it would go in amid your conversation.
             if (*working || another) && !pumping(c) { pull_back(c, ap, true); }
         }
         // 15 minutes on: a typed wake whose turn has not ended, or one still held in the queue, is unanswered.
-        if ap.at("wake").is_object() && now - ap.at("wake").i(if ap.at("wake").b("typedAt") { "typedAt" } else { "at" }) >= ANSWER_MS {
+        if fate != Fate::Later && ap.at("wake").is_object() && now - ap.at("wake").i(if ap.at("wake").b("typedAt") { "typedAt" } else { "at" }) >= ANSWER_MS {
             if ap.at("wake").b("typedAt") { judge(ap, false); ap.put("wake", Value::Null); ended_at(ap, c, false); }
             else { pull_back(c, ap, true); judge(ap, false); ap.put("endAt", now); }
         }
@@ -127,5 +136,6 @@ pub fn tick(co: &Co, board: &[Obj], now: i64) {
         ap.put("pending", Vec::<Value>::new());
         true
     });
+    if lost { clear_box(co, &Herdr::new(Some(co.socket.clone())), c.s("pane")); }
     if kick { crate::coordinator::requests::kick(co); }
 }

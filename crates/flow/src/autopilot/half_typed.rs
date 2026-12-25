@@ -7,7 +7,8 @@
 //! its reasons wait again, and it counts toward no limit. A message of yours after the wake's own, while its turn lasts
 //! (typed into its terminal while it works, or at its prompt), makes the rest of that turn yours: the wake still counts,
 //! and what runs after your words is checked as yours. A wake typed in while its program was still starting can be lost:
-//! your message saved after it, with the wake's nowhere, makes the turn yours, and that wake is taken back too. Words that start with `Autopilot:` are never yours: a wake
+//! your message saved after it, with the wake's nowhere, makes the turn yours, and that wake is taken back too (one
+//! lost with no message of yours after it: lost.rs). Words that start with `Autopilot:` are never yours: a wake
 //! queued while the coordinator worked comes as a person's too (agents/whose.rs).
 use super::record::{change, day_of};
 use super::wake::{merged, WORDS};
@@ -56,8 +57,8 @@ pub fn check(co: &Co) {
         true
     });
 }
-/// The wake's turn made yours: no wake went in. Its reasons wait for the next one, and it is not counted.
-fn taken_back(ap: &mut Obj) {
+/// No wake went in: its turn is yours, or it never arrived (lost.rs). Its reasons wait for the next one, and it is not counted.
+pub(super) fn taken_back(ap: &mut Obj) {
     let t = ap.at("turn").clone();
     ap.put("turn", Value::Null);
     if ap.at("wake").s("id") == t.s("id") {

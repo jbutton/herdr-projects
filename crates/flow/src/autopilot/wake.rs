@@ -67,8 +67,8 @@ pub fn pull_back(c: &mut Obj, ap: &mut Obj, keep: bool) -> bool {
     true
 }
 /// The pump typed a wake in (`c` its state, as it writes it): counted toward today's wakes now, and the turn it starts
-/// known as autopilot's. `started`: this pump started the coordinator for it, so its new run counts as at rest.
-pub fn typed(c: &mut Obj, m: &Value, started: bool) {
+/// known as autopilot's. `words`: all that was typed, with the board's line after the wake's own. `started`: this pump started the coordinator for it, so its new run counts as at rest.
+pub fn typed(c: &mut Obj, m: &Value, words: &str, started: bool) {
     let mut ap = c.o("autopilot").cloned().unwrap_or_default();
     if ap.at("wake").s("id") != m.s("id") { return; }
     let at = c.i("sentAt");
@@ -80,7 +80,8 @@ pub fn typed(c: &mut Obj, m: &Value, started: bool) {
     // words: the message it went in as is looked for in the saved conversation, saved no earlier than it was queued
     // (half_typed.rs).
     let queued = ap.at("wake").at("at").clone();
-    ap.put("turn", json!({ "id": m.at("id"), "typedAt": at, "queuedAt": queued, "mark": c.at("mark").clone(), "text": m.at("text") }));
+    ap.put("turn", json!({ "id": m.at("id"), "typedAt": at, "queuedAt": queued, "mark": c.at("mark").clone(), "text": m.at("text"), "typed": words }));
+    ap.del("lost");
     let mut wakes = ap.arr("wakes").to_vec();
     wakes.push(json!({ "at": at, "why": why_words(ap.at("wake").arr("reasons")), "answered": Value::Null }));
     let cut = wakes.len().saturating_sub(20);
