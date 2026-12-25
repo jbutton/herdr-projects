@@ -108,6 +108,9 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             if st["panes"][pi]["agent"].b("silent") { let a = &mut st["panes"][pi]["agent"]; a["screen"] = json!(format!("{}{typed}\n", a.s("screen"))); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
             // Its own start-up screen (held_screen): the text is lost, its enter picks the first choice, the counters move.
             if st["panes"][pi]["agent"].b("held") { arr(&mut st["panes"][pi]["agent"], "lost").push(json!(typed)); F::bump(&mut st, pi, "done", true); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
+            // `swallows`: a dialog of its own is open that herdr reads as at rest (Claude Code's /usage): the text and its
+            // enter are lost, and no counter moves.
+            if st["panes"][pi]["agent"].b("swallows") { arr(&mut st["panes"][pi]["agent"], "lost").push(json!(typed)); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_prompted", "agent": F::agent_out(&p) })); }
             // Still starting: the text is lost, and what you type a moment later (`instead`) starts the turn.
             let instead = st["panes"][pi]["agent"]["instead"].take();
             let typed = if instead.is_string() { arr(&mut st["panes"][pi]["agent"], "lost").push(json!(typed)); text_of(&instead) } else { typed };
@@ -133,6 +136,7 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             let a = &mut st["panes"][pi]["agent"];
             arr(a, "keys").extend(keys.iter().map(|k| json!(k)));
             let enter = keys.iter().any(|k| k == "enter");
+            if let Some(b) = a.at("box").as_str() { let n = keys.iter().filter(|k| *k == "backspace").count(); let left = b.chars().count().saturating_sub(n); a["box"] = if left == 0 { Value::Null } else { json!(b.chars().take(left).collect::<String>()) }; }
             if a.at("box").is_string() && enter {
                 if st.i("deaf") > 0 { st["deaf"] = json!(st.i("deaf") - 1); return ok(json!({ "type": "ok" })); }
                 let t = text_of(st["panes"][pi]["agent"].at("box")); st["panes"][pi]["agent"]["box"] = Value::Null;

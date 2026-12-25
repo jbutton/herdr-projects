@@ -97,6 +97,8 @@ pub fn pane(st: &mut Value, verb: &str, arg2: &str, argv: &[String], flag: &dyn 
         "read" => {
             let a = p.at("agent");
             if a.i("boot") > 0 { st["panes"][pi]["agent"]["boot"] = json!(a.i("boot") - 1); let mut cmd = vec![a.t("kind")]; cmd.extend(a.arr("args").iter().map(text)); return out(&format!("user@host:{}$ {}\n", p.s("cwd"), cmd.join(" "))); }
+            // `draws`: its input box, with what is typed in it, wrapped as Claude Code wraps it.
+            if a.b("draws") { let rule = "─".repeat(60); let text: Vec<String> = a.s("box").split('\n').flat_map(|l| sw::text::wrap(l, 56)).collect(); return out(&format!("⏺ Done.\n\n{rule}\n❯\u{a0}{}\n{rule}\n  ⏵⏵ bypass permissions on\n", text.join("\n  "))); }
             out(if a.b("screen") { a.s("screen") } else { p.s("screen") })
         }
         // The interrupt character clears a command its shell waits to see the end of.

@@ -233,7 +233,17 @@ another machine) reaches it as `(not a wake) Autopilot: …`, and so does one th
 `Autopilot woke:`. A coordinator that is not running is started first, in the same conversation, as your first message
 would start it.
 
-- **Answered** is a wake whose turn ended within 15 minutes. After `autopilot.needsYouAfter` unanswered in a row, its state
+- **A wake that never arrived is sent again.** The program can swallow what is typed into it, as Claude Code does while
+  its `/usage` page is open. When a wake is 15 minutes old and its words are not in the saved conversation, it counts as
+  never sent: its reasons wait again, it is not among today's wakes, and it goes in after `autopilot.gap`, as one message
+  with what came in meanwhile. Its words, if they still stand in the input box, are taken out first. If the box holds
+  anything else too, nothing in it is sent or deleted, and the next wake waits until you send or clear it.
+- **No wake is sent twice.** One that is in the conversation is never sent again, however long its turn takes. While the
+  program works, the board waits and looks again once it rests. If the conversation cannot be read (or has no file
+  yet), or holds nothing of a turn that ended, the board cannot tell: it does not send the wake again, and the panel's
+  list of wakes says `unanswered, not known to have arrived`. Where it cannot be read but a turn has ended since, the
+  list says `a turn ended, not known to have arrived`, and the wake does not count as unanswered.
+- **Answered** is a wake whose turn ended within 15 minutes. After `autopilot.needsYouAfter` unanswered in a row (one that never arrived counts too), its state
   is `needs you` (its row's line: `Needs you · …`) and no more wakes are sent until `Ctrl+O` or `autopilot on`. One answered sets the count back to zero.
 - **A start that failed** is not a wake: it counts toward no limit, waits for the gap before the next try, and its row's
   line says `Could not start · <reason>` until a start works.
@@ -458,7 +468,7 @@ your entry for that repo. While autopilot is on, `Enter` on an autopilot row oth
 | `autopilot.releases` | `no` | it may add a release task |
 | `autopilot.retries` | `1` | retries of one task before it is left to you |
 | `autopilot.startAtOnce` | `yes` | its tasks start at once |
-| `autopilot.needsYouAfter` | `3` | unanswered wakes before `needs you` |
+| `autopilot.needsYouAfter` | `3` | unanswered wakes, or wakes that never arrived, before `needs you` |
 | `autopilot.repoFileWaits` | `yes` | a change to `.herdr-projects.json` waits for you |
 
 What each means in full is in [the list](settings.md#the-list).

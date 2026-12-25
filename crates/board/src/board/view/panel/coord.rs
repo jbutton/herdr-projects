@@ -63,8 +63,8 @@ pub fn coord_panel(s: &State, t: &Target, width: usize, full: bool) -> Vec<Inked
         let all = v.arr("wakes");
         if all.is_empty() { w.push(Kit::dim("None yet.")); }
         for x in all.iter().take(20) {
-            let said = match x.at("answered") { Value::Bool(true) => "answered", Value::Bool(false) => "unanswered", _ => "under way" };
-            for (i, l) in Kit::wrap_at(&format!("{}  {}  · {said}", crate::text::pad(&when(x.i("at")), 8), x.s("why")), k.w.saturating_sub(2)).into_iter().enumerate() { w.push(Inked::plain(if i > 0 { "    " } else { "  " }).add(if said == "unanswered" { l.recolor(Ink::Yellow) } else { l })); }
+            let said = match x.at("answered") { Value::Bool(true) if x.b("unsure") => "a turn ended, not known to have arrived", Value::Bool(true) => "answered", Value::Bool(false) if x.b("unsure") => "unanswered, not known to have arrived", Value::Bool(false) => "unanswered", _ => "under way" };
+            for (i, l) in Kit::wrap_at(&format!("{}  {}  · {said}", crate::text::pad(&when(x.i("at")), 8), x.s("why")), k.w.saturating_sub(2)).into_iter().enumerate() { w.push(Inked::plain(if i > 0 { "    " } else { "  " }).add(if said.starts_with("unanswered") || x.b("unsure") { l.recolor(Ink::Yellow) } else { l })); }
         }
         k.part(w);
     }

@@ -9,6 +9,9 @@ use std::io::Write;
 use sw::coordinator::co::Co;
 use sw::json::*;
 
+/// A wake its program swallowed, with no message of yours after it: sent again, unless it arrived or nobody can say.
+mod never_arrived;
+
 const RESTART: [&str; 4] = ["coordinator", "restart", "--project", "proj"];
 /// On, its first wake answered; then a task of yours wakes it, that wake is lost, and `text` starts the turn instead.
 fn lost_wake(w: &World, text: &str) -> (Co, String) {
