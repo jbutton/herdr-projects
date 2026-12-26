@@ -24,7 +24,7 @@ impl Drop for ConfigPath { fn drop(&mut self) { unsafe { std::env::remove_var("H
 fn config_at(file: &Path) -> ConfigPath { unsafe { std::env::set_var("HERDR_CONFIG_PATH", file) }; ConfigPath }
 /// The block as the board wrote it before the agents view, word for word.
 fn todays_block() -> String {
-    format!("# >>> herdr-projects sidebar (added by the herdr-projects plugin; `herdr-projects remove-extras` removes it)\n[ui.sidebar.agents]\nrows = [[\"state_icon\", \"machine\", \"workspace\", {{ token = \"tab\", rules = [{{ equals = \"Agent\", hide = true }}, {{ starts_with = \"Reviewer #\", hide = true }}] }}], [{}, \"agent\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]]\n\n[ui.sidebar.spaces]\nrows = [[\"state_icon\", \"workspace\"], [\"branch\", \"git_status\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]]\n# <<< herdr-projects sidebar", row_value())
+    format!("# >>> herdr-projects sidebar (added by the herdr-projects plugin; `herdr-projects remove-extras` removes it)\n[ui.sidebar.agents]\nrows = [[\"state_icon\", \"machine\", \"workspace\", {{ token = \"tab\", rules = [{{ equals = \"Agent\", hide = true }}, {{ starts_with = \"Reviewer #\", hide = true }}, {{ equals = \"Coordinator\", fg = \"#89dceb\", bold = true }}, {{ contains = \" coordinator\", fg = \"#89dceb\", bold = true }}] }}], [{}, \"agent\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]]\n\n[ui.sidebar.spaces]\nrows = [[\"state_icon\", \"workspace\"], [\"branch\", \"git_status\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]]\n# <<< herdr-projects sidebar", row_value())
 }
 fn herdr_takes(w: &World, block: &str) {
     assert!(block.split_once('\n').unwrap().1.parse::<toml::Table>().is_ok(), "{block}");

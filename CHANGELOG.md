@@ -336,3 +336,9 @@ each. This copy makes no version tags yet, so the list is one section.
   came in meanwhile. After three lost in a row its row says `needs you`. Where the board cannot tell whether a wake
   arrived, it does not send it again, and its panel says so.
   ([#89](https://github.com/jbutton/herdr-projects/pull/89), [when it wakes](docs/autopilot.md#when-it-wakes))
+- The coordinators stand out in Herdr's sidebar: their tabs' names (`Coordinator`, `vm-str coordinator`,
+  `gtm coordinator`) are bold and sky blue, and a space the board opens for one is named after it with a star
+  (`★ Coordinator`). A space that is already open keeps its name. Sidebar rows the board added before get the colour at
+  Herdr's next start or when the board opens.
+  ([#90](https://github.com/jbutton/herdr-projects/pull/90),
+  [Herdr's sidebar](docs/sidebar.md#the-reviewer-the-coordinator-and-the-spaces))

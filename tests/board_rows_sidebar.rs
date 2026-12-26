@@ -19,6 +19,8 @@ use sw::store::settings::lookup::Scope;
 
 /// The agents view: the waiting list and its config block (`board.sidebar agents`).
 mod agents_view;
+/// The coordinators: their tabs' colour, and the starred name of a space opened for one.
+mod coordinators;
 
 fn plain_words(s: &str) -> String { s.split_whitespace().collect::<Vec<_>>().join(" ") }
 fn with(base: &Obj, more: Value) -> Obj { let mut o = base.clone(); for (k, v) in more.as_object().unwrap() { o.insert(k.clone(), v.clone()); } o }

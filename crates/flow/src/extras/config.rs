@@ -24,7 +24,8 @@ fn block(what: &str, arg: &str) -> String {
     }
 }
 /// The sidebar's rows. Row 1: herdr's dot, the machine where there is more than one, and the space's name, which for a
-/// task is its number and title (flow/sidebar.rs); the tab's name too, but not a task's own tabs. Row 2: who is on it
+/// task is its number and title (flow/sidebar.rs); the tab's name too, but not a task's own tabs, and a
+/// coordinator's bold in its own colour (flow/sidebar_coordinators.rs). Row 2: who is on it
 /// and where it stands, after the turning mark of whoever works (flow/sidebar_spin.rs). Row 3: what it says, its
 /// percent and time left. `agents` (`board.sidebar agents`): then the waiting list's rows, drawn only under the
 /// Coordinator's entry (flow/sidebar_waits.rs), and each space cut to its one first row, as herdr has no way to hide
@@ -33,7 +34,7 @@ fn sidebar_block(agents: bool) -> String {
     let (waits, spaces) = if agents {
         (format!(", {}", crate::flow::sidebar_waits::rows_value(&crate::flow::sidebar_spin::queue_hex())), "[[\"state_icon\", \"workspace\"]]".to_string())
     } else { (String::new(), "[[\"state_icon\", \"workspace\"], [\"branch\", \"git_status\"], [{ token = \"$summary\", dim = true }, \"$progress\"]]".to_string()) };
-    format!("[ui.sidebar.agents]\nrows = [[\"state_icon\", \"machine\", \"workspace\", {{ token = \"tab\", rules = [{{ equals = \"{AGENT_TAB}\", hide = true }}, {{ starts_with = \"Reviewer #\", hide = true }}] }}], [{}, \"agent\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]{waits}]\n\n[ui.sidebar.spaces]\nrows = {spaces}", crate::flow::sidebar_spin::row_value())
+    format!("[ui.sidebar.agents]\nrows = [[\"state_icon\", \"machine\", \"workspace\", {{ token = \"tab\", rules = [{{ equals = \"{AGENT_TAB}\", hide = true }}, {{ starts_with = \"Reviewer #\", hide = true }}, {}] }}], [{}, \"agent\"], [{{ token = \"$summary\", dim = true }}, \"$progress\"]{waits}]\n\n[ui.sidebar.spaces]\nrows = {spaces}", crate::flow::sidebar_coordinators::tab_rules(), crate::flow::sidebar_spin::row_value())
 }
 pub fn block_text(what: &str, arg: &str) -> String { format!("{}\n{}\n{}", begin(what), block(what, arg), end(what)) }
 fn read() -> String { std::fs::read_to_string(herdr_config()).unwrap_or_default() }
