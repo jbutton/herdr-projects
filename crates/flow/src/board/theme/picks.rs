@@ -81,3 +81,17 @@ pub fn queue_magenta(p: &Pal, ground: C) -> C {
     let own: Vec<C> = match light { Some(true) => LIGHT_MAGENTAS.to_vec(), Some(false) => DARK_MAGENTAS.to_vec(), None => [0xd946ef].into_iter().chain(DARK_MAGENTAS).chain(LIGHT_MAGENTAS).collect() }.into_iter().map(C::Rgb).collect();
     own.iter().copied().find(|c| fits(*c)).unwrap_or_else(|| { let seen: Vec<C> = own.iter().copied().filter(|c| reads(*c)).collect(); furthest(if seen.is_empty() { &own } else { &seen }, &beside) })
 }
+
+pub const COORDINATOR_APART: f64 = 55.0;
+/// The board's sky blues, the light one for a dark ground first; the middle ones read on dark and light alike.
+const SKIES: [u32; 5] = [0x89dceb, 0x38bdf8, 0x0284c7, 0x0369a1, 0x075985];
+/// A coordinator's tab name in herdr's sidebar: the first sky blue seen on the ground (3 to 1) and told apart from what
+/// the same entry holds: the turning mark's yellow and grey, the waiting magenta, and the text.
+pub const COORDINATOR_BESIDE: [&str; 4] = ["yellow", "check", "queue", "text"];
+pub fn coordinator_sky(p: &Pal, ground: C) -> C {
+    let beside = COORDINATOR_BESIDE.map(|k| p.get(k));
+    let all = SKIES.map(C::Rgb);
+    let Some(g) = ground.real() else { return all[2] }; // the terminal's own ground: dark or light, not known
+    let reads: Vec<C> = all.into_iter().filter(|c| c.real().is_some_and(|x| super::greys::contrast(x, g) >= super::greys::LEAST)).collect();
+    reads.iter().copied().find(|c| least(*c, &beside) >= COORDINATOR_APART).unwrap_or_else(|| furthest(if reads.is_empty() { &all } else { &reads }, &beside))
+}

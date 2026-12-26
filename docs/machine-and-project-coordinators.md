@@ -10,6 +10,9 @@ row each are their coordinator. There is no main Coordinator besides: the top ro
 | A project's row (a repo's heading) | its project coordinator | after the repo: `gtm's coordinator`, `~'s coordinator` for the home folder | a tab of that name in the repo's own space |
 | A task's row | its agent | `GTM-14's agent` | its own tab |
 
+Where that space is not open, the board opens one for the coordinator, named after it with a star: `★ vm-str coordinator`,
+`★ gtm coordinator` ([Herdr's sidebar](sidebar.md#the-reviewer-the-coordinator-and-the-spaces)).
+
 **The top row follows the machine picker** (`Alt+M`, the filter row's first item): `All machines`, or the one machine
 picked. With only one machine, that machine is the top row, with nothing above it, and its coordinator is the
 top-level one: all machines are that one. **The board opens with the top row selected**, so the chat starts with that

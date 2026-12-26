@@ -72,11 +72,11 @@ fn the_coordinator_is_a_tab_named_coordinator_in_the_home_space_found_there_star
     tell(&w, "three");
     assert_eq!(labels(&w), vec!["~"]); assert_eq!(tabs(&w), vec!["w1 1", "w1 Coordinator"]); assert_eq!(agents(&w).len(), 1);
     assert_eq!(resumed(&w), first.s("session")); assert_ne!(get(&w).s("tab"), first.s("tab"));
-    // the whole home space was closed: it is made again (at the home folder, unfocused), then the tab
+    // the whole home space was closed: it is made again (at the home folder, unfocused, named after it), then the tab
     api.workspace_close("w1").unwrap();
     tell(&w, "four");
-    assert_eq!(labels(&w), vec!["~"]); assert_eq!(tabs(&w), vec!["w2 1", "w2 Coordinator"]); assert_eq!(agents(&w).len(), 1); assert_eq!(resumed(&w), first.s("session"));
-    assert_eq!(calls_of(&w, "^workspace create").last().unwrap(), &format!("workspace create --cwd {} --no-focus", home_dir()));
+    assert_eq!(labels(&w), vec!["★ Coordinator"]); assert_eq!(tabs(&w), vec!["w2 1", "w2 Coordinator"]); assert_eq!(agents(&w).len(), 1); assert_eq!(resumed(&w), first.s("session"));
+    assert_eq!(calls_of(&w, "^workspace create").last().unwrap(), &format!("workspace create --cwd {} --label ★ Coordinator --no-focus", home_dir()));
     assert!(w.state().arr("focus").is_empty());
     // stop closes its tab, never the home space around it
     stop(&w.socket).unwrap(); drain();
@@ -135,10 +135,10 @@ fn moving_over_a_coordinator_in_the_old_space_of_its_own_is_moved_into_the_tab_a
     let first = get(&w);
     let pid = agents(&w)[0].at("agent").i("pid");
     old_layout(&w);
-    assert_eq!(labels(&w), vec!["~", "Coordinator"]);
+    assert_eq!(labels(&w), vec!["★ Coordinator", "Coordinator"]);
     // whoever ticks (the keeper, an open board) moves it: the same program, not started again, nothing focused
     unstamp("coordinator-move-default"); tick(&w.socket);
-    assert_eq!(labels(&w), vec!["~"]); assert_eq!(tabs(&w), vec!["w1 1", "w1 Coordinator"]);
+    assert_eq!(labels(&w), vec!["★ Coordinator"]); assert_eq!(tabs(&w), vec!["w1 1", "w1 Coordinator"]);
     assert!(calls_of(&w, "^pane move")[0].starts_with("pane move w9:p1 --new-tab --workspace w1 --label Coordinator --no-focus"), "{:?}", calls_of(&w, "^pane move"));
     assert_eq!(calls_of(&w, "^agent start").len(), 1); assert_eq!(agents(&w)[0].at("agent").i("pid"), pid); assert!(w.state().arr("focus").is_empty());
     let now = get(&w);
@@ -160,16 +160,16 @@ fn moving_over_with_no_home_space_on_a_message_and_on_a_herdr_that_will_not_move
     let words = |w: &World| tabs(w).iter().map(|x| x.split(' ').nth(1).unwrap_or("").to_string()).collect::<Vec<_>>();
     // no home space on this machine: the message that finds the old one makes it, then moves the Coordinator in
     old_layout(&w);
-    w.patch(|st| { st["workspaces"].as_array_mut().unwrap().retain(|x| x.s("label") != "~"); st["panes"].as_array_mut().unwrap().retain(|p| p.s("workspace_id") != "w1"); st["tabs"].as_array_mut().unwrap().retain(|t| t.s("workspace_id") != "w1"); });
+    w.patch(|st| { st["workspaces"].as_array_mut().unwrap().retain(|x| x.s("workspace_id") != "w1"); st["panes"].as_array_mut().unwrap().retain(|p| p.s("workspace_id") != "w1"); st["tabs"].as_array_mut().unwrap().retain(|t| t.s("workspace_id") != "w1"); });
     tell(&w, "two");
-    assert_eq!(labels(&w), vec!["~"]); assert_eq!(words(&w), vec!["1", "Coordinator"]);
+    assert_eq!(labels(&w), vec!["★ Coordinator"]); assert_eq!(words(&w), vec!["1", "Coordinator"]);
     assert_eq!(calls_of(&w, "^agent start").len(), 1); assert_eq!(prompts_of(&w), vec!["one", "two"]);
     // herdr refuses the move: the old space is closed and it starts again in its tab, where it left off
     old_layout(&w);
     w.patch(|st| st["moveFails"] = json!(true));
-    unstamp("coordinator-move-default"); tick(&w.socket); assert_eq!(labels(&w), vec!["~", "Coordinator"]); // the tick only moves; it never ends a running program
+    unstamp("coordinator-move-default"); tick(&w.socket); assert_eq!(labels(&w), vec!["★ Coordinator", "Coordinator"]); // the tick only moves; it never ends a running program
     tell(&w, "three");
-    assert_eq!(labels(&w), vec!["~"]); assert_eq!(words(&w), vec!["1", "Coordinator"]);
+    assert_eq!(labels(&w), vec!["★ Coordinator"]); assert_eq!(words(&w), vec!["1", "Coordinator"]);
     assert_eq!(agents(&w).len(), 1); assert_eq!(resumed(&w), first.s("session")); assert!(get(&w).at("workspace").is_null());
     assert_eq!(prompts_of(&w), vec!["three"]); assert!(w.state().arr("focus").is_empty());
     // the same with panes of the human's in the old space, a split beside it and a tab: only the Coordinator's pane is
@@ -180,7 +180,7 @@ fn moving_over_with_no_home_space_on_a_message_and_on_a_herdr_that_will_not_move
     let tab = api.tab_create("w9", &w.root_str(), "", &[]).unwrap().at("root_pane").clone();
     tell(&w, "four");
     assert!(api.pane_get(beside.s("pane_id")).is_some()); assert!(api.pane_get(tab.s("pane_id")).is_some()); assert!(api.pane_get("w9:p1").is_none());
-    assert_eq!(labels(&w), vec!["~", "Coordinator"]); assert!(calls_of(&w, "^workspace close").is_empty());
+    assert_eq!(labels(&w), vec!["★ Coordinator", "Coordinator"]); assert!(calls_of(&w, "^workspace close").is_empty());
     assert_eq!(agents(&w).len(), 1); assert_eq!(resumed(&w), first.s("session")); assert!(get(&w).at("workspace").is_null());
     assert_eq!(api.pane_get(get(&w).s("pane")).unwrap().s("workspace_id"), get(&w).s("space"));
     // stop and restart from the old layout close its pane alone too

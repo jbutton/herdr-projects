@@ -1,12 +1,14 @@
 //! Where a coordinator lives in herdr: a tab of its own, named after it. The top-level Coordinator's (`Coordinator`)
 //! and the machine coordinator's are in the home space (`~`); a project coordinator's is in its repo's own space. A
-//! top-level one still in the space of its own it had before is moved over. Checked on herdr 0.9.3: a space is labelled after the folder of
-//! its first tab's pane, so the space the tab was last put in is remembered; `pane move --new-tab` carries a running
-//! agent over as it is, gives the pane a new id, and closes the space it left when that was its last pane.
+//! space that has to be opened for one is named after it, with a star (flow/sidebar_coordinators.rs). A top-level one
+//! still in the space of its own it had before is moved over. Checked on herdr 0.9.3: a space is labelled after the
+//! folder of its first tab's pane, unless it was given a name, so the space the tab was last put in is remembered;
+//! `pane move --new-tab` carries a running agent over as it is, gives the pane a new id, and closes the space it left
+//! when that was its last pane.
 use super::co::Co;
 use super::state::{change, get, home, pumping};
 use crate::err::Res;
-use crate::flow::spaces::real;
+use crate::flow::{sidebar_coordinators::space_name, spaces::real};
 use crate::herdr::Herdr;
 use crate::json::*;
 use crate::store::files::user_home;
@@ -15,21 +17,25 @@ pub const COORDINATOR_TAB: &str = "Coordinator";
 pub const HOME_SPACE: &str = "~";
 /// `space` (the home space it was last in) is kept: it is how that space is found again under another label.
 pub fn nowhere(c: &mut Obj) { for k in ["workspace", "tab", "pane", "terminal", "agent", "paneWas"] { c.put(k, Value::Null); } }
-/// The home space's id: the one labelled `~`, else the one the tab was last in, else a new one. Never a task's space.
-pub fn home_space(api: &Herdr, c: Option<&Obj>) -> Res<String> {
+/// The home space's id: the one the board opened for this coordinator (by its starred name), else the one labelled `~`,
+/// else the one the tab was last in, else a new one, starred. Never a task's space, and never another coordinator's
+/// starred one, whose name would be wrong for it.
+pub fn home_space(api: &Herdr, co: &Co, c: Option<&Obj>) -> Res<String> {
+    let mine = space_name(co);
     let list: Vec<Value> = api.workspaces()?.into_iter().filter(|w| !w.at("worktree").is_object()).collect();
-    if let Some(w) = list.iter().find(|w| w.s("label") == HOME_SPACE).or_else(|| c.and_then(|c| list.iter().find(|w| c.b("space") && w.s("workspace_id") == c.s("space")))) { return Ok(w.t("workspace_id")); }
-    Ok(api.workspace_create(&user_home().display().to_string(), "", &[])?.at("workspace").t("workspace_id"))
+    if let Some(w) = list.iter().find(|w| w.s("label") == mine).or_else(|| list.iter().find(|w| w.s("label") == HOME_SPACE)).or_else(|| c.and_then(|c| list.iter().find(|w| c.b("space") && w.s("workspace_id") == c.s("space")))) { return Ok(w.t("workspace_id")); }
+    Ok(api.workspace_create(&user_home().display().to_string(), &mine, &[])?.at("workspace").t("workspace_id"))
 }
-/// A project coordinator's space: the one it was last put in, else the repo's own (labelled after it, as herdr labels a
-/// space after its folder), else a new one at the repo's folder. The home folder's is the home space.
+/// A project coordinator's space: the one it was last put in, else the one the board opened for it (starred), else the
+/// repo's own (labelled after it, as herdr labels a space after its folder), else a new one at the repo's folder,
+/// starred. The home folder's is the home space.
 fn space_for(api: &Herdr, co: &Co, c: Option<&Obj>) -> Res<String> {
-    let Some(root) = co.root().filter(|r| real(r) != real(&user_home())) else { return home_space(api, c) };
+    let Some(root) = co.root().filter(|r| real(r) != real(&user_home())) else { return home_space(api, co, c) };
     let list: Vec<Value> = api.workspaces()?.into_iter().filter(|w| !w.at("worktree").is_object()).collect();
     let base = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let repo = co.repo().unwrap_or_default();
-    if let Some(w) = list.iter().find(|w| c.map(|c| c.b("space") && w.s("workspace_id") == c.s("space")).unwrap_or(false)).or_else(|| list.iter().find(|w| w.s("label") == repo || w.s("label") == base)) { return Ok(w.t("workspace_id")); }
-    Ok(api.workspace_create(&root.display().to_string(), repo, &[])?.at("workspace").t("workspace_id"))
+    let (repo, mine) = (co.repo().unwrap_or_default(), space_name(co));
+    if let Some(w) = list.iter().find(|w| c.map(|c| c.b("space") && w.s("workspace_id") == c.s("space")).unwrap_or(false)).or_else(|| list.iter().find(|w| w.s("label") == mine)).or_else(|| list.iter().find(|w| w.s("label") == repo || w.s("label") == base)) { return Ok(w.t("workspace_id")); }
+    Ok(api.workspace_create(&root.display().to_string(), &mine, &[])?.at("workspace").t("workspace_id"))
 }
 /// Not written down (the state file was lost) but there: the pane in the coordinator's own folder. A project
 /// coordinator's folder is the human's repo: only a pane in a tab named after it. Never a pane a task's agent or
@@ -76,7 +82,7 @@ pub fn move_over(api: &Herdr, co: &Co, quiet: bool) -> Res<Option<Value>> {
     change(co, |c| {
         if !c.b("workspace") || (quiet && pumping(c)) { return false; }
         let Some(old) = (if c.b("pane") { api.pane_get(c.s("pane")) } else { None }) else { nowhere(c); return true }; // closed meanwhile
-        let space = match home_space(api, Some(c)) { Ok(s) => s, Err(e) => { err = Some(e); return false } };
+        let space = match home_space(api, co, Some(c)) { Ok(s) => s, Err(e) => { err = Some(e); return false } };
         match api.pane_move(old.s("pane_id"), &space, COORDINATOR_TAB) {
             Ok(m) => { let p = m.at("pane").clone(); let was = c.at("pane").clone(); put(c, co, json!(space), &p, was); pane = Some(p); true }
             Err(e) => { err = Some(e.into()); false }

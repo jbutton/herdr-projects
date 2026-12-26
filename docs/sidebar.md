@@ -91,6 +91,18 @@ when the row has no numbers.
   of the question under it, until you answer. On [autopilot](autopilot.md#when-todays-wakes-are-used), at rest with
   today's wakes used, it says `Coordinator · no wakes left today`, and under it when the next can come and what waits. A
   question goes first. Every coordinator's pane does the same. Herdr's own words for it would be `sw-coordinator` and `done`.
+- **A coordinator's tab name is bold and sky blue** on row 1 (`~ · Coordinator`), so it is found at a glance: the
+  Coordinator's, a machine's (`vm-str coordinator`) and a project's (`gtm coordinator`), also another machine's. No
+  task's tab is drawn so; a tab of your own with ` coordinator` in its name is. A coordinator's tab you renamed to
+  something else is not. The blue fits the theme's ground and is never the turning mark's yellow or grey, nor the
+  waiting tasks' magenta.
+- **A space the board opens for a coordinator is named after it, with a star**: `★ Coordinator`,
+  `★ vm-str coordinator`, `★ gtm coordinator`. It gets the name as it opens. In the agents part such an entry says the
+  name twice, the space's and the tab's (`★ Coordinator · Coordinator`), cut to the sidebar's width.
+- **A space that is open already keeps its name**, whoever opened it: Herdr says what a space is called, not whether
+  that is its default name (`~`, the folder's) or yours, so the board never renames one. A Coordinator that lives in
+  your `~` space stays in `~`. For the star there, rename the space to `★ Coordinator` yourself: the board finds it
+  by that name.
 - **The spaces part** follows the same rule: a task's space is named with the task's number and title
   (`HSW-152 Show automations…`), with the row's percent and time to go under it. A task waiting for you to pick one of
   its attempts has none: its attempts' entries say `pick one`.
@@ -168,15 +180,15 @@ entry: its space, its tab, its name.
 
 ## What Herdr 0.9.3 cannot do here
 
-- **The Coordinator's first row reads `~ · Coordinator`**, not `Coordinator` alone. It lives in a tab of the home space,
+- **The Coordinator's first row reads `~ · Coordinator`** in your home space, not `Coordinator` alone. It is a tab there,
   and a sidebar row can hide a value only by the value itself: hiding `~` would hide it for every agent of yours in the
   home space.
 - **No marks of the board's own in the icon's place.** The row's `?`, `!`, `◑`, `◇`, `◷` and `◆` cannot be drawn there:
   an entry's icon is Herdr's state icon, which only Herdr's own five states have. The words carry it, and the
   [turning mark](#the-turning-mark) beside them says who works.
 - **Colour only by a value's own text, and only as `#rrggbb`.** Herdr colours a value by rules on its text, set in your
-  config; a named colour (`yellow`) is refused. The plugin's rows colour the turning mark's frames and dim the
-  Coordinator's message, as the board greys it.
+  config; a named colour (`yellow`) is refused. The plugin's rows colour the turning mark's frames and the
+  coordinators' tab names, and dim the Coordinator's message, as the board greys it.
 - **No bar.** The percent and time to go are there; the row's bar is not.
 - **No rows of the board's own, and no hiding the spaces.** A row is always an agent's or a space's: the
   [agents view](#the-agents-view)'s waiting list hangs under the Coordinator's entry, and its spaces part keeps its
