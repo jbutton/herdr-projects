@@ -13,7 +13,6 @@ name = "sw_web"
 [dependencies]
 sw-board.workspace = true
 sw-flow.workspace = true
-chrono.workspace = true
 libc.workspace = true
 regex.workspace = true
 serde_json.workspace = true

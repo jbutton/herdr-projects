@@ -1,7 +1,6 @@
 //! An automation's trigger: a schedule read from plain words or cron (what it says, when it is next due, what is
 //! refused), a board event by its name, the events read off a task as it stands, and the rules that name the commands.
 use crate::common;
-use chrono::TimeZone;
 use common::*;
 use serde_json::json;
 use sw::automations::cron::{cron_next, parse_cron};
@@ -11,7 +10,7 @@ use sw::json::*;
 
 const MIN: i64 = 60000;
 const HOUR: i64 = 60 * MIN;
-fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 { chrono::Local.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp_millis() }
+fn at(y: i16, mo: i8, d: i8, h: u32, mi: u32) -> i64 { sw::local_time::moment(sw::local_time::Date::constant(y, mo, d), h, mi).unwrap() }
 fn cron(text: &str, after: i64) -> i64 { cron_next(&parse_cron(text).unwrap(), after) }
 fn refused(r: sw::err::Res<serde_json::Value>, re: &str) { let e = r.expect_err(re).msg; assert!(regex::Regex::new(re).unwrap().is_match(&e), "{re}: {e}"); }
 

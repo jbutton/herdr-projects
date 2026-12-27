@@ -23,7 +23,7 @@ pub fn conflict_repaired(t: &mut Obj) { if t.at("conflict").is_object() && !t.at
 pub fn conflict_logged(t: &mut Obj, reviewed: bool) -> Option<Value> {
     let c = t.at("conflict").clone();
     if !c.b("repairedAt") { return None; }
-    let at = chrono::DateTime::from_timestamp_millis(c.i("at")).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)).unwrap_or_default();
+    let at = crate::clock::iso(c.i("at"));
     let minutes = (((c.i("repairedAt") - c.i("at")) as f64 / 6000.0).round() / 10.0).max(0.0);
     let line = json!({ "at": at, "task": t.at("id"), "files": c.at("files"), "minutes": minutes, "repairs": c.at("repairs"), "review": reviewed });
     let _ = append_line(&conflict_log(), &line);

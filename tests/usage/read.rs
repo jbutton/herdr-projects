@@ -130,10 +130,9 @@ fn real_programs_usage_the_board_status_line_prints_what_your_command_prints() {
 #[test]
 fn usage_the_newest_codex_conversation_of_the_machine_says_its_window_before_any_task_ran_it() {
     let w = world();
-    use chrono::TimeZone;
     let now = sw::clock::now();
     sw::clock::set(Some(now));
-    let day = chrono::Local.timestamp_millis_opt(now).single().unwrap().format("%Y/%m/%d").to_string();
+    let day = sw::local_time::say(now, "%Y/%m/%d");
     let folder = w.base.join("codex/sessions").join(day);
     codex_turn(&folder.join("rollout-old.jsonl"), now - HOUR, 50.0, now + HOUR, true);
     std::thread::sleep(std::time::Duration::from_millis(20)); // the newer file by its time on disk

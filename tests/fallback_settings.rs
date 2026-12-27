@@ -97,8 +97,7 @@ fn the_settings_page_and_the_coordinators_rules_say_it_and_the_words_for_why_an_
     assert!(told.contains("worker.fallback and reviewer.fallback: a list of agents tried in order"));
     assert!(told.contains("\"if Claude runs out, let Codex finish it\": board set worker.fallback codex"));
     drop(b); drop(w);
-    use chrono::TimeZone;
-    let at = chrono::Local.with_ymd_and_hms(2026, 10, 13, 14, 0, 0).unwrap().timestamp_millis();
+    let at = sw::local_time::moment(sw::local_time::Date::constant(2026, 10, 13), 14, 0).unwrap();
     for (error, why) in [("You've hit your session limit · resets 5pm", "out of allowance until 17:00"), ("Claude usage limit reached. Your limit will reset at 3:30pm.", "out of allowance until 15:30"),
         ("You've hit your usage limit. Try again in 2 hours 15 minutes.", "out of allowance until 16:15"), ("usage limit reached, resets at 09:05", "out of allowance until 09:05"), ("Your credit balance is too low", "out of allowance"),
         ("The model gpt-9 does not exist or you do not have access to it.", "its model is not available"), ("Something odd.", "it stopped (Something odd)")] { assert_eq!(why_of(error, false, false, "", 0, at), why, "{error}"); }

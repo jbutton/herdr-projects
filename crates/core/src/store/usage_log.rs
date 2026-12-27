@@ -5,7 +5,7 @@
 use super::files::{append_line, data_dir, read_lines, write_atomic};
 use crate::agents::read_window::Reading;
 use crate::json::*;
-use chrono::TimeZone;
+use crate::local_time::say as said;
 use std::path::PathBuf;
 
 const MAX_BYTES: u64 = 2_000_000;
@@ -28,8 +28,8 @@ fn trim() {
 pub fn since(kind: &str, from: i64) -> Vec<Value> {
     read_lines(&file()).into_iter().filter(|l| l.i("at") >= from && (kind.is_empty() || l.s("program") == kind)).collect()
 }
-fn when(ms: i64) -> String { chrono::Local.timestamp_millis_opt(ms).single().map(|d| d.format("%a %m-%d %H:%M").to_string()).unwrap_or_default() }
-fn hm(ms: i64) -> String { chrono::Local.timestamp_millis_opt(ms).single().map(|d| d.format("%a %H:%M").to_string()).unwrap_or_default() }
+fn when(ms: i64) -> String { said(ms, "%a %m-%d %H:%M") }
+fn hm(ms: i64) -> String { said(ms, "%a %H:%M") }
 /// One line a reading, in your clock's time: each window's percent and reset, and where extra usage starts and ends.
 pub fn say(lines: &[Value]) -> String {
     if lines.is_empty() { return "No readings kept for that time. They are kept from this version on.".into(); }

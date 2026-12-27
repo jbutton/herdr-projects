@@ -51,7 +51,7 @@ libc = "0.2"
 regex = "1"
 fancy-regex = "0.22"
 toml = "1.2"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 sha1_smol = "1"
 # GitHub's workflow files, read as GitHub reads them, to know which checks a pull request is to get (land/triggers.rs).
 yaml-rust2 = { version = "0.13", default-features = false }
@@ -68,7 +68,6 @@ serde_json.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
 crossterm.workspace = true
 fancy-regex.workspace = true
 libc.workspace = true

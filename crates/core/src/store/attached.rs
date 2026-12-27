@@ -34,7 +34,7 @@ pub fn keep(dir: &Path, name: &str, kind: &str, bytes: &[u8]) -> std::io::Result
         Err(e) => return Err(e),
     }
     let_old_ones_go(dir);
-    let stamp = chrono::DateTime::from_timestamp_millis(crate::clock::now()).map(|d| d.format("%Y%m%d-%H%M%S").to_string()).unwrap_or_default();
+    let stamp = crate::local_time::say_utc(crate::clock::now(), "%Y%m%d-%H%M%S");
     let unique = format!("{stamp}-{}", crate::util::random_hex(4));
     let file = match PICTURES.iter().find(|(k, _)| *k == kind) { Some((_, end)) => format!("paste-{unique}.{end}"), None => { let (base, end) = own_name(name); format!("{base}-{unique}.{end}") } };
     let path = dir.join(file);

@@ -13,7 +13,7 @@ pub fn old_suggestions_file() -> PathBuf { reports_dir().join("old-suggestions.m
 const HEAD: &str = "# Suggested tasks that were still open\n\nSuggested tasks were removed from the board. These still waited for an answer when they were taken off their tasks.\nNothing is done with them: add a task yourself for one you still want.\n";
 fn entry(t: &Obj, s: &Value) -> String {
     let title = crate::text::squash(if s.s("title").is_empty() { "(no title)" } else { s.s("title") });
-    let at = if s.b("at") { chrono::DateTime::from_timestamp_millis(s.i("at")).map(|d| format!(" · {}", d.format("%Y-%m-%d"))).unwrap_or_default() } else { String::new() };
+    let at = if s.b("at") { crate::local_time::say_utc(s.i("at"), " · %Y-%m-%d") } else { String::new() };
     let body = if !s.s("description").trim().is_empty() { s.s("description").trim().to_string() } else if s.b("where") { format!("Where: {}", s.t("where")) } else { String::new() };
     [format!("## {title}"), format!("On {} ({}) · from {}{at}", t.s("id"), crate::text::squash(t.s("title")), if s.s("by") == "reviewer" { "the reviewer" } else { "the agent" }), body]
         .into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n\n")

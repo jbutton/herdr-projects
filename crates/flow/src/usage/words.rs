@@ -7,7 +7,6 @@ use crate::json::*;
 use crate::store::settings::lookup::{lookup, Scope};
 use crate::store::settings::places::yours;
 use crate::store::usage::{now_of, Now, READ};
-use chrono::{Local, TimeZone};
 
 /// The setting, and the event `board.notify` is told (`HERDR_PROJECTS_EVENT`).
 pub const SETTING: &str = "usage.extra";
@@ -31,8 +30,7 @@ pub fn in_work(w: &Obj, kind: &str) -> String { w.t(&name_for(kind)) }
 pub fn name(kind: &str) -> String { let mut c = kind.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default() }
 /// A moment as the clock on the wall says it: "17:00", with its day when it is not within the next day ("Tue 17:00").
 pub fn hm(ms: i64, now: i64) -> String {
-    let Some(d) = Local.timestamp_millis_opt(ms).single() else { return String::new() };
-    if (ms - now).abs() < 20 * 3_600_000 { d.format("%H:%M").to_string() } else { d.format("%a %H:%M").to_string() }
+    crate::local_time::say(ms, if (ms - now).abs() < 20 * 3_600_000 { "%H:%M" } else { "%a %H:%M" })
 }
 fn until(resets: i64, now: i64) -> String { if resets > 0 { format!(" until {}", hm(resets, now)) } else { String::new() } }
 /// One program in the header, where its window is known.

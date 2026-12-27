@@ -44,8 +44,7 @@ pub fn words(co: &Co, name: &str) -> String { text(&value(co, name)) }
 pub fn count(co: &Co, name: &str) -> i64 { value(co, name).as_i64().unwrap_or(0) }
 /// The day a time is in, on this machine: what its daily counts are of.
 pub fn day_of(at: i64) -> String {
-    use chrono::TimeZone;
-    chrono::Local.timestamp_millis_opt(at).single().map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default()
+    crate::local_time::say(at, "%Y-%m-%d")
 }
 /// A new day: its counts start again.
 pub fn roll(ap: &mut Obj, now: i64) -> bool {

@@ -115,10 +115,9 @@ pub fn status_file(dir: &Path, role: &str) -> PathBuf { dir.join(format!("window
 /// task of the board ran it.
 pub fn codex_newest() -> Option<Reading> {
     let root = super::homes::codex_home().join("sessions");
-    use chrono::TimeZone;
-    let today = chrono::Local.timestamp_millis_opt(crate::clock::now()).single()?.date_naive();
-    let days = [Some(today), today.pred_opt()];
-    let files = days.iter().flatten().flat_map(|d| super::read_turn::find_file(&root.join(d.format("%Y/%m/%d").to_string()), &|n| n.ends_with(".jsonl"), 0));
+    let today = crate::local_time::day(crate::clock::now())?;
+    let days = [today, crate::local_time::days_on(today, -1)];
+    let files = days.iter().flat_map(|d| super::read_turn::find_file(&root.join(d.strftime("%Y/%m/%d").to_string()), &|n| n.ends_with(".jsonl"), 0));
     let newest = files.max_by_key(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())?;
     codex_reading(&tail_lines(&newest, 256 * 1024).ok()?)
 }

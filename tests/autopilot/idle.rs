@@ -10,9 +10,8 @@ use sw::json::*;
 
 /// The local time `h:m` of the day after the test clock's: a whole day of wakes ahead, never past midnight.
 fn at_local(h: u32, m: u32) -> i64 {
-    use chrono::{Local, TimeZone};
-    let d = Local.timestamp_millis_opt(sw::clock::now()).unwrap().date_naive() + chrono::Duration::days(1);
-    Local.from_local_datetime(&d.and_hms_opt(h, m, 0).unwrap()).earliest().unwrap().timestamp_millis()
+    use sw::local_time::{day, days_on, moment};
+    moment(days_on(day(sw::clock::now()).unwrap(), 1), h, m).unwrap()
 }
 fn status(co: &sw::coordinator::co::Co) -> String { sw::autopilot::shown::view(co, sw::clock::now()).t("status") }
 fn line(co: &sw::coordinator::co::Co) -> String { sw::autopilot::shown::view(co, sw::clock::now()).t("line") }

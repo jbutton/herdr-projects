@@ -8,7 +8,7 @@ use crate::coordinator::co::Co;
 use crate::json::*;
 use crate::store::settings::pilot_values::awake_from;
 use crate::store::settings::values::ms;
-use chrono::{Days, Local, NaiveTime, TimeZone};
+use crate::local_time::{day, days_on, moment_from};
 
 /// Its state word while none is left.
 pub const NONE_LEFT: &str = "no wakes left today";
@@ -19,8 +19,7 @@ pub fn none_left(co: &Co, ap: &Obj, now: i64) -> bool { woke(ap, now) >= count(c
 pub fn used(co: &Co, ap: &Obj, now: i64) -> String { format!("{} of {} used today", woke(ap, now), count(co, "autopilot.wakesPerDay")) }
 /// When the next day begins, on this machine.
 fn tomorrow(now: i64) -> i64 {
-    let day = Local.timestamp_millis_opt(now).single().and_then(|t| t.date_naive().checked_add_days(Days::new(1)));
-    day.and_then(|d| d.and_time(NaiveTime::MIN).and_local_timezone(Local).earliest()).map(|t| t.timestamp_millis()).unwrap_or(now)
+    day(now).and_then(|d| moment_from(days_on(d, 1), 0)).unwrap_or(now)
 }
 /// "next can come from 00:00", "next can come from Mon 09:00".
 pub fn next(co: &Co, ap: &Obj, now: i64) -> String {

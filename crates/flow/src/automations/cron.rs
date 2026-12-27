@@ -2,7 +2,7 @@
 //! zone. `*`, lists (`1,15`), ranges (`1-5`), steps (`*/10`, `8-18/2`), and names for months and days (`jan`, `mon`).
 //! When both the day of the month and the day of the week are given, either one matching is enough, as in cron.
 use crate::err::{Error, Res};
-use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
+use crate::local_time::{self, days_on, from_sunday, Date};
 use std::collections::BTreeSet;
 
 const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -43,22 +43,21 @@ pub fn parse_cron(text: &str) -> Res<Cron> {
 }
 /// The first moment after `after` (ms) the expression matches, in local time; 0 when there is none in five years.
 pub fn cron_next(c: &Cron, after: i64) -> i64 {
-    let Some(start) = Local.timestamp_millis_opt(after).single() else { return 0 };
-    let start = start.with_second(0).and_then(|d| d.with_nanosecond(0)).map(|d| d + Duration::minutes(1)).unwrap_or(start);
-    let day_ok = |d: NaiveDate| c.month.contains(&d.month()) && {
-        let (dom, dow) = (c.dom.contains(&d.day()), c.dow.contains(&d.weekday().num_days_from_sunday()));
+    let start = after - after.rem_euclid(60_000) + 60_000;
+    let Some(first) = local_time::day(start) else { return 0 };
+    let day_ok = |d: Date| c.month.contains(&(d.month() as u32)) && {
+        let (dom, dow) = (c.dom.contains(&(d.day() as u32)), c.dow.contains(&from_sunday(d)));
         if c.any_dom && c.any_dow { true } else if c.any_dom { dow } else if c.any_dow { dom } else { dom || dow }
     };
-    let mut day = start.date_naive();
+    let mut day = first;
     for _ in 0..366 * 5 {
         if day_ok(day) {
             for h in &c.hour { for m in &c.minute {
-                // An hour the clock skips (the night summer time starts) lands on another hour: that tick is not this one.
-                let Some(at) = day.and_hms_opt(*h, *m, 0).and_then(|n| Local.from_local_datetime(&n).earliest()) else { continue };
-                if at.hour() == *h && at.minute() == *m && at.timestamp_millis() >= start.timestamp_millis() { return at.timestamp_millis(); }
+                // An hour the clock skips (the night summer time starts) has no such tick.
+                if let Some(at) = local_time::moment(day, *h, *m).filter(|at| *at >= start) { return at; }
             } }
         }
-        day = day.succ_opt().unwrap_or(day);
+        day = days_on(day, 1);
     }
     0
 }

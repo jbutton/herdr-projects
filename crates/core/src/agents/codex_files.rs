@@ -4,7 +4,7 @@
 //! time zone that is not the board's). An id that carries no time is looked for newest day first, up to the first match.
 use super::homes::codex_home;
 use super::read_turn::list_dir;
-use chrono::TimeZone;
+use crate::local_time::{day, days_on};
 use std::path::{Path, PathBuf};
 
 /// The moment a UUIDv7 was made, in milliseconds; None for any other id.
@@ -20,8 +20,8 @@ pub fn transcript(session: &str) -> Option<PathBuf> {
     let test = |n: &str| n.ends_with(&want);
     let root = codex_home().join("sessions");
     let Some(ms) = began(session) else { return first(&root, &test, 4) };
-    let day = chrono::Local.timestamp_millis_opt(ms).single()?.date_naive();
-    [Some(day), day.succ_opt(), day.pred_opt()].into_iter().flatten().find_map(|d| first(&root.join(d.format("%Y/%m/%d").to_string()), &test, 0))
+    let began = day(ms)?;
+    [began, days_on(began, 1), days_on(began, -1)].into_iter().find_map(|d| first(&root.join(d.strftime("%Y/%m/%d").to_string()), &test, 0))
 }
 /// The first file whose name passes `test` under a folder (a few levels deep), each folder read newest name first.
 fn first(dir: &Path, test: &dyn Fn(&str) -> bool, depth: usize) -> Option<PathBuf> {

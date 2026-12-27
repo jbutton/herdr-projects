@@ -44,8 +44,7 @@ pub fn codex_turn(file: &Path, at: i64, pct: f64, resets: i64, credits: bool) {
 }
 /// A Codex turn of yours today, its 5-hour window at `pct` (on credits at 100%), as the board's `codex_newest` reads it.
 pub fn codex_yours(w: &World, at: i64, pct: f64, resets: i64) {
-    use chrono::TimeZone;
-    let day = chrono::Local.timestamp_millis_opt(sw::clock::now()).single().unwrap().format("%Y/%m/%d").to_string();
+    let day = sw::local_time::say(sw::clock::now(), "%Y/%m/%d");
     codex_turn(&w.base.join("codex/sessions").join(day).join("rollout-yours.jsonl"), at, pct, resets, pct >= 100.0);
 }
 /// Claude Code's status line input (its `rate_limits`, as 2.1.323 gives it), kept beside the task by the board's own

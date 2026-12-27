@@ -25,4 +25,4 @@ pub fn pause(ms: u64) {
 /// Tests only: what happens while the code waits on the fixed clock (`pause`), each time.
 pub fn meanwhile(f: impl FnMut() + 'static) { MEANWHILE.with(|m| *m.borrow_mut() = Some(Box::new(f))); }
 /// A time as JavaScript's toISOString writes it, for log lines.
-pub fn iso(ms: i64) -> String { chrono::DateTime::from_timestamp_millis(ms).map(|d| d.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default() }
+pub fn iso(ms: i64) -> String { crate::local_time::say_utc(ms, "%Y-%m-%dT%H:%M:%S%.3fZ") }
