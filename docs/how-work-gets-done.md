@@ -320,11 +320,15 @@ every repo the board merges in. `merge.checks: required` waits only for
 |---|---|
 | still running | waits. The row says how far: `Waiting for GitHub checks · 2 of 3 passed`, with the board's own `◇` (nobody works on it meanwhile). It merges by itself once they pass |
 | failed | merges nothing. The failure goes back to the agent like a failed check of the board's own, with the failing check's name and the end of its log, within `review.rounds` (a merge you approved goes on once GitHub's checks pass on the repair). After that it waits for you, and `approve <id>` refuses and says why, as for a failed review, until `approve <id> --anyway` |
-| not reporting, still running after `check.timeout` | waits for you, with that reason |
+| not reporting, still running after `check.timeout` | waits for you, with that reason. `approve <id>` waits for them again, `approve <id> --anyway` merges without them |
 | passed, or there are none | merges |
 
 A failure is of one commit: once a repair is pushed, the old commit's failed checks block nothing (also when main is
 merged in before it merges). Only the checks of the commit that would merge count.
+
+`approve <id> --anyway` is a yes for the commit and the failed or unfinished checks you were shown. If main is merged in before it
+merges, the new commit's checks are waited for as ever. If one of them fails, or another check fails on the same commit,
+nothing merges and it waits for you again, not for the agent.
 
 Each check is judged by its newest run, here and in the pull requests' watch, which wakes the agent when checks fail:
 

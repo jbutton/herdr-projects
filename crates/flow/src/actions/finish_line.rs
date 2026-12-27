@@ -56,8 +56,9 @@ pub fn approve(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said
         if runner_alive(t) { crate::fail!("{} is busy. Try again in a moment.", t.s("id")); }
         t.put("stage", "merging"); t.put("msg", "Merging"); t.put("requireApproval", false); t.put("since", now()); t.put("mergeFailed", false);
         let mut mi = json!({ "approvedAt": now(), "repairs": t.at("mergeIntent").i("repairs"), "verifiedHead": t.at("reviewedHead") });
-        // Merged in spite of GitHub's failed checks: they are not looked at again for this merge.
-        if checks.is_some() { mi["anyway"] = json!(true); t.put("prFailure", Value::Null); }
+        // Merged in spite of GitHub's failed checks: the yes is for these, on this commit (land/anyway.rs).
+        if checks.is_some() { mi["anyway"] = crate::land::anyway::given(t); t.put("prFailure", Value::Null); }
+        else if let Some(yes) = crate::land::anyway::given_late(t).filter(|_| anyway) { mi["anyway"] = yes; } // past checks that did not finish
         t.put("mergeIntent", mi); t.put("checksWait", Value::Null);
         Ok(Change::Write)
     })?;

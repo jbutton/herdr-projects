@@ -37,6 +37,29 @@ fn a_mistake_in_a_file_edited_by_hand_is_reported_with_its_setting_the_next_plac
 }
 
 #[test]
+fn a_settings_file_that_cannot_be_read_is_never_saved_over_by_you_or_by_the_board_itself() {
+    let w = world();
+    w.add("One");
+    let typed = "{\n  \"merge\": { \"by\": \"itself\" },\n  \"board\": { \"agents\": 7, }\n}\n"; // one comma too many
+    for bad in [typed, "[]"] {
+        std::fs::write(config(), bad).unwrap();
+        refused(set_value("review.rounds", &json!(5), &you()), r"config\.json .*Nothing was changed");
+        refused(set_value("review.rounds", &json!(5), &Scope::repo("proj")), r"Nothing was changed");
+        refused(unset_value("merge.by", &you()), r"Nothing was changed");
+        sw::store::keys_given::keys_note(); // the board opening: it reads no key for the repo, and would give it one
+        assert_eq!(std::fs::read_to_string(config()).unwrap(), bad);
+    }
+    std::fs::write(config(), typed).unwrap();
+    refused(set_value("review.rounds", &json!(5), &you()), r"line 3"); // where the mistake is
+    // put right, or empty, or not there: saved as ever, with the rest of it kept
+    std::fs::write(config(), typed.replace("7, }", "7 }")).unwrap();
+    set_value("review.rounds", &json!(5), &you()).unwrap();
+    assert_eq!((setting("review.rounds", None), setting("merge.by", None), setting("board.agents", None)), (json!(5), json!("itself"), json!(7)));
+    std::fs::write(config(), "\n").unwrap(); set_value("review.rounds", &json!(4), &you()).unwrap(); assert_eq!(setting("review.rounds", None), json!(4));
+    std::fs::remove_file(config()).unwrap(); set_value("review.rounds", &json!(2), &you()).unwrap(); assert_eq!(setting("review.rounds", None), json!(2));
+}
+
+#[test]
 fn a_refused_delegate_changes_nothing_on_the_task_a_task_in_no_repo_skips_the_repo_places() {
     let w = world();
     let id = w.add("One");

@@ -7,7 +7,7 @@
 //! (every_run.rs), and a merge GitHub refuses while one still runs goes on waiting (refused).
 //! A token that may not read GitHub's list of them (a fine-grained one) has them read from GitHub Actions and commit
 //! statuses (readable.rs); what it cannot read is said on the task, never asked of you as a login.
-use super::{counted::{counted, Counted}, every_run, expected, readable};
+use super::{anyway, counted::{counted, Counted}, every_run, expected, readable};
 use super::merge::{fail, no_fix};
 use crate::clock::now;
 use crate::err::Res;
@@ -170,7 +170,7 @@ fn wait_on(id: &str, g: &mut Guard, t: &Task, read: &readable::Read, listed: &[V
     let since = if w.s("head") == head && w.i("for") == approved { w.i("since") } else { now() };
     let stuck = { let mut x = t.clone(); x.put("checksWait", json!({ "since": since })); overdue(&x) };
     if stuck {
-        g.set(|t| { t.put("checksWait", Value::Null); t.put("autoMerge", false); t.put("autoMergeLocal", false); })?;
+        g.set(|t| { t.put("checksWait", Value::Null); t.put("checksLate", head.clone()); t.put("autoMerge", false); t.put("autoMergeLocal", false); })?;
         let timeout = setting_text("check.timeout", Some(t));
         let which = if names.is_empty() { "none has started (an outside CI reports in this repo: on the branch it merges into, or on its other pull requests)".to_string() } else { names.join(", ") };
         fail(g, "GitHub's checks did not finish", &format!("Pull request: {pr}\nStill not finished after {timeout} (check.timeout): {which}\n\nNothing was merged."),
@@ -201,16 +201,19 @@ pub(super) fn refused(id: &str, g: &mut Guard, t: &Task, root: &Path, read: &rea
 /// Asked by the land step right before a pull request merges. True: it may merge now. False: it waits for the
 /// checks, or they failed, and that was dealt with here.
 pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool> {
-    if !looked_at(t) || t.at("mergeIntent").b("anyway") { return Ok(true); }
+    if !looked_at(t) { return Ok(true); }
+    let past = anyway::this_commit(t);
     let pr = t.t("pr");
     let read = match readable::pr_view(root, &pr, "headRefOid,baseRefName") {
         Ok(r) => r,
+        Err(_) if past => return Ok(true),
         Err(said) => {
             fail(g, "Could not read GitHub's checks", &format!("Pull request: {pr}\n\ngh pr view:\n{said}\n\nNothing was merged."), "Make sure gh is logged in and reaches GitHub (gh auth status), then approve again.", super::merge::Fail { agent_can_fix: false, auth: Some(is_auth_failure(&said)), keep_intent: false })?;
             return Ok(false);
         }
     };
     if !read.fault.is_empty() {
+        if past { return Ok(true); }
         // GitHub's list of checks is not for this token, and neither is what it is made of here.
         fail(g, "Could not read GitHub's checks", &format!("Pull request: {pr}\n\nThis GitHub token may not read the pull request's checks list, so they are read from GitHub Actions and commit statuses, and GitHub refused those too:\n{}\n\nNothing was merged.", read.fault),
             "Give the GitHub token read access to Actions and to Commit statuses (a fine-grained token cannot have the Checks permission, and needs none: these two are enough), then approve again.", no_fix())?;
@@ -220,6 +223,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
     let head = v.t("headRefOid");
     let counts = counted(t, root, &read);
     let listed = &counts.checks[..];
+    if past && anyway::these(t, listed) { return Ok(true); }
     if !read.listed().is_empty() && !t.b("prChecksSeen") { g.set(|t| t.put("prChecksSeen", true))?; }
     let base = if v.b("baseRefName") { v.t("baseRefName") } else { crate::sync::main_branch(root, t) };
     let Judged { look, flows, unread } = judge(t, &head, &read, &counts, root, &base);
@@ -243,7 +247,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
             let seen = format!("{head}|{}|{}", names.join(","), v.s("reviewDecision"));
             let went = t.i("prRounds");
             let off = json!({ "checksWait": null, "autoMerge": false, "autoMergeLocal": false, "prState": "failing", "prSeen": seen });
-            if (went as f64) < number(&setting("review.rounds", Some(t))) {
+            if !anyway::was_given(t) && (went as f64) < number(&setting("review.rounds", Some(t))) {
                 // Straight back to the agent, as a failed check of the board's own: the turn it causes is the board's,
                 // so the merge that was approved survives it, and goes on once GitHub's checks pass on the repair.
                 let mut sent = pf.clone(); sent["sentAt"] = json!(now());
@@ -251,7 +255,7 @@ pub fn before_merge(id: &str, g: &mut Guard, t: &Task, root: &Path) -> Res<bool>
                 flow::send::send_own(id, &format!("GitHub's checks failed on the pull request, so this is not merged yet.\n\n{}\n\nFix it on your branch, run the checks and finish again.", bound_detail(&detail)), "checks", true, patch, 0)?;
                 return Ok(false);
             }
-            // Its rounds are spent: it waits for you, and `approve` says why until `--anyway`.
+            // Its rounds are spent, or you chose to merge past failed checks and these are not those: it waits for you, and `approve` says why until `--anyway`.
             let msg = format!("GitHub's checks failed: {}. Send the details to the agent, or merge it anyway", names.join(", "));
             let d = g.set(|t| { for (k, v) in obj(off.clone()) { t.insert(k, v); } t.put("prFailure", pf.clone()); t.put("stage", "approval"); t.put("mergeFailed", true); t.put("mergeIntent", Value::Null); t.put("msg", msg.clone()); })?;
             flow::sidebar::tell_sidebar(&d);

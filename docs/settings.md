@@ -55,6 +55,8 @@ One setting is neither: `repo.key`, a fact about one repo.
 ## The places
 
 - **You**: `~/.herdr-projects/settings/config.json` ([the home folder](home-folder.md)).
+  While that file is not valid JSON (a comma too many), nothing in it counts and nothing is saved to it: `set` and
+  `unset` say where the mistake is and leave the file as it is.
 - **Your entry for a repo**: the `repos` section of that same file, keyed by the repo's name on the board.
 - **This task**: saved on the task, only the settings that differ. A task an [automation](automations.md) made starts with
   the automation's own settings here; an automation is not a place of its own.
