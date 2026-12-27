@@ -359,3 +359,4 @@ each. This copy makes no version tags yet, so the list is one section.
 - Dates and times come from the `jiff` library: `chrono`, used until now, is no longer maintained. On the night the clock
   goes back, a schedule or a window at a time that comes twice (02:30) now counts from the first of the two, as the docs
   say; it was the second.
+  ([#93](https://github.com/jbutton/herdr-projects/pull/93))
