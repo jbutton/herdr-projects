@@ -12,7 +12,6 @@ name = "sw_flow"
 
 [dependencies]
 sw-core.workspace = true
-chrono.workspace = true
 libc.workspace = true
 ratatui.workspace = true
 regex.workspace = true

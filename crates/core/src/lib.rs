@@ -12,6 +12,7 @@ pub mod gate;
 pub mod herdr;
 pub mod http;
 pub mod json;
+pub mod local_time;
 pub mod login_env;
 pub mod memory;
 pub mod opener;

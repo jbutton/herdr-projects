@@ -57,7 +57,7 @@ fn the_next_can_come_within_its_hours_and_a_task_under_way_hides_nothing_of_it()
     let co = proj(&w);
     sw::clock::set(Some(at_local(12, 0)));
     on_and_quiet(&w, &co, &["--autopilot.every", "none", "--autopilot.wakesPerDay", "1", "--autopilot.hours", "10:00-18:00"]);
-    let day = |ms: i64| { use chrono::TimeZone; chrono::Local.timestamp_millis_opt(ms).unwrap().format("%a").to_string() };
+    let day = |ms: i64| sw::local_time::say(ms, "%a");
     let next = format!("Autopilot · no wakes left today · next can come from {} 10:00", day(at_local(10, 0)));
     assert_eq!(view(&co).s("status"), next);
     let id = sw::autopilot::add::add(&co, &w.root, "Its own", Default::default(), &[], false).unwrap().task.t("id");
@@ -75,7 +75,7 @@ fn awake_hours_begin_at_the_next_day_they_name() {
     assert_eq!(awake_from("any", at), at);
     assert_eq!(awake_from("22:00-06:00", at), at, "the night goes on past midnight");
     assert_eq!(awake_from("09:30-18:00", at), at_local(9, 30));
-    let weekday = { use chrono::{Datelike, TimeZone}; chrono::Local.timestamp_millis_opt(at).unwrap().weekday().num_days_from_monday() as usize };
+    let weekday = sw::local_time::from_monday(sw::local_time::day(at).unwrap()) as usize;
     let before = sw::store::settings::pilot_values::DAYS[(weekday + 6) % 7];
     let found = awake_from(&format!("{before} 09:00-10:00"), at);
     assert!(sw::store::settings::pilot_values::awake(&format!("{before} 09:00-10:00"), found) && found > at + 5 * 86_400_000 && found < at + 7 * 86_400_000);

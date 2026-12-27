@@ -71,7 +71,7 @@ pub fn handed(id: &str) -> Value {
     Value::Object(o)
 }
 /// A clock time as the row says it: `10:42`, this machine's time zone.
-pub fn clock(ms: i64) -> String { chrono::DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&chrono::Local).format("%H:%M").to_string()).unwrap_or_default() }
+pub fn clock(ms: i64) -> String { crate::local_time::say(ms, "%H:%M") }
 /// The machines of `left` that did not answer, said: "waiting for vm-str: not reachable since 10:42".
 pub fn unreachable(left: &[String]) -> Option<String> {
     if !left.iter().any(|i| is_far(i)) { return None; }

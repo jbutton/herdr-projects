@@ -19,9 +19,9 @@ mod slots;
 
 /// `days` after today (the real one: the test's clock moves), at h:m on this machine's clock, in ms.
 pub fn local(days: i64, h: u32, m: u32) -> i64 {
-    use chrono::{Local, TimeZone};
-    let d = Local::now().date_naive() + chrono::Duration::days(days);
-    Local.from_local_datetime(&d.and_hms_opt(h, m, 0).unwrap()).earliest().unwrap().timestamp_millis()
+    use sw::local_time::{day, days_on, moment};
+    let real = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    moment(days_on(day(real).unwrap(), days), h, m).unwrap()
 }
 /// One housekeeping pass at `at`: it starts what may start.
 pub fn housekeep(w: &World, at: i64) { sw::clock::set(Some(at)); sw::housekeeping::housekeeping(&w.socket, sw::housekeeping::Force::Yes); }

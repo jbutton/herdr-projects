@@ -16,7 +16,7 @@ use std::path::Path;
 fn log(msg: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("hook.log")) {
-        let _ = writeln!(f, "{} turn-ended: {msg}", chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+        let _ = writeln!(f, "{} turn-ended: {msg}", crate::clock::iso(crate::clock::now()));
     }
 }
 /// The hook's input: Claude and pi send JSON on stdin, Codex appends it as the last argument.

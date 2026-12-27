@@ -4,7 +4,7 @@
 use crate::err::{Error, Res};
 use crate::json::*;
 use crate::store::settings_list::{work, Entry};
-use chrono::{Datelike, Local, TimeZone, Timelike};
+use crate::local_time::{at as shown, days_on, from_monday, moment_from};
 
 fn refuse<T>(msg: String) -> Res<T> { Err(Error::refused(msg)) }
 /// The events, in the order they are kept and said.
@@ -94,8 +94,8 @@ pub fn hours_of(s: &str) -> Result<Hours, String> {
 pub fn awake(hours: &str, at: i64) -> bool {
     if hours.is_empty() || hours == "any" { return true; }
     let Ok(h) = hours_of(hours) else { return true };
-    let Some(t) = Local.timestamp_millis_opt(at).single() else { return true };
-    let (wd, min) = (t.weekday().num_days_from_monday(), t.hour() * 60 + t.minute());
+    let Some(t) = shown(at) else { return true };
+    let (wd, min) = (from_monday(t.day), t.hour * 60 + t.minute);
     if h.from < h.to { return h.days.contains(&wd) && min >= h.from && min < h.to; }
     // Across midnight: from the evening of an awake day to the morning after it.
     (h.days.contains(&wd) && min >= h.from) || (h.days.contains(&((wd + 6) % 7)) && min < h.to)
@@ -103,8 +103,8 @@ pub fn awake(hours: &str, at: i64) -> bool {
 /// The first moment from `at` (ms) on that is within the awake hours: `at` itself, or where a day or its hours begin.
 pub fn awake_from(hours: &str, at: i64) -> i64 {
     if awake(hours, at) { return at; }
-    let (Ok(h), Some(t)) = (hours_of(hours), Local.timestamp_millis_opt(at).single()) else { return at };
-    let begins = |n: u64, min: u32| t.date_naive().checked_add_days(chrono::Days::new(n))?.and_hms_opt(min / 60, min % 60, 0)?.and_local_timezone(Local).earliest().map(|d| d.timestamp_millis());
+    let (Ok(h), Some(t)) = (hours_of(hours), shown(at)) else { return at };
+    let begins = |n: i64, min: u32| moment_from(days_on(t.day, n), min);
     (0..=8).flat_map(|n| [begins(n, 0), begins(n, h.from)]).flatten().find(|x| *x > at && awake(hours, *x)).unwrap_or(at)
 }
 

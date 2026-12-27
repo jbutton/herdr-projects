@@ -3,7 +3,7 @@
 //! touch or overlap join up: `mon-fri 22:00-06:00, weekends` is open from Friday 22:00 to Monday 00:00 in one stretch. A
 //! time the clock skips (the night summer time starts) is taken as the first moment after it; one it repeats, first.
 use crate::store::settings::run_window::{windows_of, Window};
-use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone};
+use crate::local_time::{self, days_on, from_monday, Date};
 
 /// Days laid out before and after the moment: a window open for days in a row may have begun a week back (`thu-sun`, or
 /// every day but one), and every window opens again within a week.
@@ -11,19 +11,18 @@ const BACK: i64 = 8;
 const AHEAD: i64 = 8;
 
 /// A day's minute as a moment here, in ms: 1440 is the next day's midnight.
-fn moment(d: NaiveDate, min: u32) -> i64 {
-    let at = d.and_hms_opt(0, 0, 0).unwrap_or_default() + Duration::minutes(min as i64);
-    Local.from_local_datetime(&at).earliest().or_else(|| (1..=180).find_map(|m| Local.from_local_datetime(&(at + Duration::minutes(m))).earliest())).map(|t| t.timestamp_millis()).unwrap_or(0)
+fn moment(d: Date, min: u32) -> i64 {
+    local_time::moment_from(d, min).unwrap_or(0)
 }
 /// The open stretches around `at` (from, to: to not included), in order and joined where they touch.
 fn stretches(ws: &[Window], at: i64) -> Vec<(i64, i64)> {
-    let Some(today) = Local.timestamp_millis_opt(at).single().map(|t| t.date_naive()) else { return vec![] };
+    let Some(today) = local_time::day(at) else { return vec![] };
     let mut all: Vec<(i64, i64)> = vec![];
     for n in -BACK..=AHEAD {
-        let d = today + Duration::days(n);
-        let wd = d.weekday().num_days_from_monday();
+        let d = days_on(today, n);
+        let wd = from_monday(d);
         for w in ws.iter().filter(|w| w.days.contains(&wd)) {
-            let to = if w.to > w.from { moment(d, w.to) } else { moment(d + Duration::days(1), w.to) };
+            let to = if w.to > w.from { moment(d, w.to) } else { moment(days_on(d, 1), w.to) };
             all.push((moment(d, w.from), to));
         }
     }
@@ -51,7 +50,7 @@ pub fn next_open(value: &str, at: i64) -> i64 { if always(value, at) { return 0;
 mod tests {
     use super::*;
     /// A moment here: `days` after Monday 2026-11-16, at h:m.
-    fn at(days: i64, h: u32, m: u32) -> i64 { moment(NaiveDate::from_ymd_opt(2026, 11, 16).unwrap() + Duration::days(days), h * 60 + m) }
+    fn at(days: i64, h: u32, m: u32) -> i64 { moment(days_on(Date::constant(2026, 11, 16), days), h * 60 + m) }
     #[test]
     fn a_window_across_midnight_belongs_to_the_day_it_began_on() {
         let v = "mon-fri 22:00-06:00";
@@ -83,9 +82,9 @@ mod tests {
     #[test]
     fn a_time_the_clock_skips_is_the_first_moment_after_the_gap() {
         // The night summer time starts, where this machine's time zone has one at 02:00 (as Europe's, on 2027-03-28).
-        let day = NaiveDate::from_ymd_opt(2027, 3, 28).unwrap();
-        if Local.from_local_datetime(&day.and_hms_opt(2, 30, 0).unwrap()).earliest().is_some() { return; }
-        let three = Local.from_local_datetime(&day.and_hms_opt(3, 0, 0).unwrap()).earliest().unwrap().timestamp_millis();
+        let day = Date::constant(2027, 3, 28);
+        if local_time::moment(day, 2, 30).is_some() { return; }
+        let three = local_time::moment(day, 3, 0).unwrap();
         assert_eq!(moment(day, 150), three);
         assert!(open("02:30-05:00", three + 10 * 60_000));
     }

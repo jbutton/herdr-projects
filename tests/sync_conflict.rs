@@ -56,7 +56,7 @@ fn a_conflict_with_main_goes_to_the_agent_by_itself_before_any_approval_and_the_
     let kept = conflicts();
     assert_eq!(kept.len(), 1);
     assert_eq!((kept[0].t("task"), kept[0].at("files").clone(), kept[0].i("repairs"), kept[0].at("review").clone()), (id.clone(), json!(["a.txt"]), 1, json!(true)));
-    assert!(kept[0].f("minutes") >= 0.0 && chrono::DateTime::parse_from_rfc3339(kept[0].s("at")).is_ok()); assert!(t.at("conflict").is_null());
+    assert!(kept[0].f("minutes") >= 0.0 && sw::local_time::read(kept[0].s("at")).is_some()); assert!(t.at("conflict").is_null());
     assert_eq!(conflict_log(), sw::store::files::data_dir().join("conflicts.jsonl"));
     finish_line::approve(&id, None, false).unwrap();
     let t = settle(&id);
@@ -106,7 +106,7 @@ fn after_an_approval_the_sync_is_the_last_safety_net_a_conflict_there_goes_to_th
 fn the_record_of_conflicts_a_repair_that_conflicts_again_is_one_conflict_the_minutes_run_to_the_repair_and_nothing_is_written_before_it() {
     let _w = world();
     let mut t = obj(json!({ "id": "proj/7" }));
-    let t0 = chrono::DateTime::parse_from_rfc3339("2026-10-13T10:00:00Z").unwrap().timestamp_millis();
+    let t0 = sw::local_time::read("2026-10-13T10:00:00Z").unwrap();
     let at = |ms: i64| sw::clock::set(Some(ms));
     assert_eq!(conflict_logged(&mut t, true), None, "no conflict: no line");
     at(t0); conflict_found(&mut t, "a.js\nb.js");

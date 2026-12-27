@@ -3,7 +3,6 @@
 //! continue text, the resume prompt, a tell) starts with the new one. A fresh start's first prompt holds it anyway.
 use crate::clock::now;
 use crate::json::*;
-use chrono::TimeZone;
 
 /// How that message starts: start_agent knows by it that a resumed agent was given the new description.
 pub const HEAD: &str = "Your task's description changed at ";
@@ -16,7 +15,7 @@ pub fn changed(t: &Obj) -> bool {
 /// The words that go first, with the whole description: "" when it has not changed.
 pub fn news(t: &Obj) -> String {
     if !changed(t) { return String::new(); }
-    let at = chrono::Local.timestamp_millis_opt(t.i("describedAt")).single().map(|d| d.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
+    let at = crate::local_time::say(t.i("describedAt"), "%Y-%m-%d %H:%M");
     let d = t.s("description").trim();
     format!("{HEAD}{at}. It replaces the one you started with:\n\n{}", if d.is_empty() { "(It has no description now.)" } else { d })
 }

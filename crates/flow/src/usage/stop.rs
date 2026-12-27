@@ -112,11 +112,9 @@ pub fn handover_job(id: &str) {
 }
 /// The next occurrence of the clock time in "out of allowance until 17:00" (store/handovers.rs words), in ms; 0: none.
 fn words_reset(why: &str, now_ms: i64) -> i64 {
-    use chrono::{Local, TimeZone};
     let Some((h, m)) = why.rsplit("until ").next().and_then(|s| s.trim().split_once(':')).and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.get(..2)?.parse::<u32>().ok()?))) else { return 0 };
-    let Some(here) = Local.timestamp_millis_opt(now_ms).single() else { return 0 };
-    let Some(at) = here.date_naive().and_hms_opt(h, m, 0).and_then(|d| Local.from_local_datetime(&d).earliest()) else { return 0 };
-    let ms = at.timestamp_millis();
+    if h > 23 || m > 59 { return 0; }
+    let Some(ms) = crate::local_time::day(now_ms).and_then(|d| crate::local_time::moment_from(d, h * 60 + m)) else { return 0 };
     if ms > now_ms { ms } else { ms + 86_400_000 }
 }
 /// A turn that ended out of allowance (and that nobody on `worker.fallback` took over): its program's window is kept for

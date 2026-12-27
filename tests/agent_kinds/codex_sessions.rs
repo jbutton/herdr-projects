@@ -1,7 +1,6 @@
 //! Codex's saved conversations are looked for only in the day folder where Codex put them, never by listing every day of
 //! a long history: a conversation's id (a UUIDv7) carries the moment it began, which names its folder.
 use crate::common;
-use chrono::TimeZone;
 use common::*;
 use std::path::{Path, PathBuf};
 use sw::agents::adapter::transcript;
@@ -12,8 +11,7 @@ const DAY: i64 = 86_400_000;
 fn v7(ms: i64, n: i64) -> String { format!("{:08x}-{:04x}-7abc-8def-{:012x}", ms >> 16, ms & 0xffff, n) }
 /// Where Codex saves a conversation begun at `ms`: the folder of that local day, the file named after its time and id.
 fn save(sessions: &Path, ms: i64, id: &str) -> PathBuf {
-    let t = chrono::Local.timestamp_millis_opt(ms).unwrap();
-    let f = sessions.join(t.format("%Y/%m/%d").to_string()).join(format!("rollout-{}-{id}.jsonl", t.format("%Y-%m-%dT%H-%M-%S")));
+    let f = sessions.join(sw::local_time::say(ms, "%Y/%m/%d")).join(format!("rollout-{}-{id}.jsonl", sw::local_time::say(ms, "%Y-%m-%dT%H-%M-%S")));
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();
     std::fs::write(&f, "{}\n").unwrap();
     f

@@ -9,7 +9,6 @@ use super::settings::values::agent_of;
 use super::tasks::{one_line, Task};
 use crate::clock::now;
 use crate::json::*;
-use chrono::{Local, TimeZone, Timelike};
 use std::sync::LazyLock;
 
 pub fn handovers(t: &Task) -> Vec<Value> { t.arr("handovers").to_vec() }
@@ -61,7 +60,7 @@ pub fn nobody_left(name: &str, skipped: &[String]) -> String { format!("{name}: 
 // ---- why it could not go on, in plain words -------------------------------------------------------------------------------
 static LIMIT: LazyLock<fancy_regex::Regex> = LazyLock::new(|| fancy_regex::Regex::new(r"(?i)usage limit|usage_limit|(?<!rate.)(?<!rate)limit reached|hit your [\w ]*limit|\bquota\b|billing|credit balance|payment|out of (?:credits?|allowance)").unwrap());
 static NO_MODEL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)not supported|unsupported|does not exist|may not exist|model[^\n]{0,40}not found|unknown (?:provider|model)").unwrap());
-fn clock(ms: i64) -> String { Local.timestamp_millis_opt(ms).single().map(|d| format!("{:02}:{:02}", d.hour(), d.minute())).unwrap_or_default() }
+fn clock(ms: i64) -> String { crate::local_time::say(ms, "%H:%M") }
 /// When the allowance comes back, where the provider's words say so: "resets 5pm", "try again at 5:00 PM", "resets at
 /// 17:00", "try again in 3 hours 14 minutes", and the moment itself after a bar ("…|1760367600"). "" when they do not.
 pub fn reset_at(words: &str, now: i64) -> String {

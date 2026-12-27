@@ -30,7 +30,7 @@ pub fn head_of(file: &Path, bytes: usize) -> String {
 /// A timestamp as milliseconds; 0 when it is not one.
 pub fn when(ts: &Value) -> i64 {
     match ts {
-        Value::String(s) => chrono::DateTime::parse_from_rfc3339(s).map(|d| d.timestamp_millis()).unwrap_or(0),
+        Value::String(s) => crate::local_time::read(s).unwrap_or(0),
         Value::Number(n) => n.as_f64().unwrap_or(0.0) as i64,
         _ => 0,
     }

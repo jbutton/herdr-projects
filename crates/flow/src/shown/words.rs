@@ -1,7 +1,6 @@
 //! Small words and numbers the board's parts share: a time as "12m", a pull request as "PR#16", a long text cut short.
 use super::ink::{Ink, Inked};
 use crate::json::*;
-use chrono::{Datelike, Local, TimeZone, Timelike};
 
 pub fn ordinal(n: i64) -> String {
     let suffix = if (11..=13).contains(&(n % 100)) { "th" } else { ["th", "st", "nd", "rd"].get((n % 10) as usize).copied().unwrap_or("th") };
@@ -41,10 +40,7 @@ pub fn repo_label(name: &str) -> String {
 pub fn id_label(id: &str) -> String { let mut parts = id.splitn(2, '/'); let repo = parts.next().unwrap_or(""); match parts.next() { Some(rest) => format!("{}/{rest}", repo_label(repo)), None => repo_label(repo) } }
 /// A moment as a person reads it, the same on every machine: "Mon 19 Oct, 09:00".
 pub fn when(ms: i64) -> String {
-    let Some(d) = Local.timestamp_millis_opt(ms).single() else { return String::new() };
-    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    format!("{} {} {}, {:02}:{:02}", DAYS[d.weekday().num_days_from_sunday() as usize], d.day(), MONTHS[d.month0() as usize], d.hour(), d.minute())
+    crate::local_time::say(ms, "%a %-d %b, %H:%M")
 }
 pub fn tokens(n: f64) -> String { if n >= 1e6 { format!("{:.1}M", n / 1e6) } else if n >= 1000.0 { format!("{}k", (n / 1000.0).round() as i64) } else { format!("{}", n as i64) } }
 /// A progress bar of `n` cells.
