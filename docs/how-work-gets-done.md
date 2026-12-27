@@ -328,7 +328,9 @@ merged in before it merges). Only the checks of the commit that would merge coun
 
 `approve <id> --anyway` is a yes for the commit and the failed or unfinished checks you were shown. If main is merged in before it
 merges, the new commit's checks are waited for as ever. If one of them fails, or another check fails on the same commit,
-nothing merges and it waits for you again, not for the agent.
+nothing merges and it waits for you again, not for the agent. The same goes when GitHub's checks cannot be read. Where
+the branch itself requires a check, GitHub refuses the merge, and the task says so instead of waiting. `retry` never goes
+past GitHub's checks.
 
 Each check is judged by its newest run, here and in the pull requests' watch, which wakes the agent when checks fail:
 

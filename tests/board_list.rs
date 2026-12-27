@@ -103,6 +103,17 @@ fn waiting(w: &World, title: &str, review: serde_json::Value) -> String {
 }
 
 #[test]
+fn a_yes_to_a_failed_review_says_too_that_githubs_checks_did_not_finish() {
+    let w = world();
+    let id = waiting(&w, "Add an undo for clear", json!({ "text": "No.", "meets": false, "pass": false, "gate": "major", "findings": [{ "id": "F1", "severity": "critical", "subject": "Loses data", "where": "a.js" }] }));
+    sw::store::tasks::update(&id, |t| { t.put("reviewedHead", "abc"); t.put("checksShown", sw::land::anyway::shown("abc", &[], true)); Ok(sw::store::tasks::Change::Write) }).unwrap();
+    let mut s = open(&w.root, 34); s.s.side = false; s.s.sel = id; s.load();
+    s.press(&["ctrl+l"]);
+    let asked = s.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(asked.contains("Its last review failed: 1 critical. GitHub's checks did not finish. A merge cannot be undone."), "{asked}");
+}
+
+#[test]
 fn work_whose_review_failed_stands_under_needs_you_and_its_yes_is_merge_anyway() {
     let w = world();
     let failing = json!({ "text": "No.", "meets": false, "pass": false, "gate": "major", "findings": [{ "id": "F1", "severity": "critical", "subject": "Loses data", "where": "a.js" }, { "id": "F2", "severity": "major", "subject": "No test", "where": "a.js" }] });

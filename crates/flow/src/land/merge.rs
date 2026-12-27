@@ -188,6 +188,12 @@ pub fn land_core(id: &str, g: &mut Guard) -> Res<()> {
         if !reviewed.is_empty() { a.extend(["--match-head-commit", reviewed.as_str()]); }
         let m = gh(&a, &root, 120000);
         if m.status != 0 {
+            // Approved past GitHub's checks, and GitHub itself refuses: waiting for them is what you said not to do.
+            if super::anyway::this_commit(&t) {
+                let out = [m.stdout.trim(), m.stderr.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+                return fail(g, "GitHub refused to merge past its checks", &format!("Pull request: {}\n\ngh pr merge:\n{out}\n\nNothing was merged. The branch it merges into may require these checks or a review: --anyway goes past the board's own wait, not past GitHub's rules.", t.s("pr")),
+                    &format!("Look at the pull request on GitHub (gh pr checks {pr}). Approve without --anyway to wait for its checks, or merge it on GitHub yourself."), Fail { agent_can_fix: false, ..Default::default() });
+            }
             // GitHub's checks are still running, or a required review is missing: the approval is remembered.
             let read = super::readable::pr_view(&root, &pr, "reviewDecision,baseRefName,headRefOid").unwrap_or_default();
             let v = &read.view;

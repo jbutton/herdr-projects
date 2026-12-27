@@ -56,9 +56,9 @@ pub fn approve(id: &str, seen: Option<(Value, Value)>, anyway: bool) -> Res<Said
         if runner_alive(t) { crate::fail!("{} is busy. Try again in a moment.", t.s("id")); }
         t.put("stage", "merging"); t.put("msg", "Merging"); t.put("requireApproval", false); t.put("since", now()); t.put("mergeFailed", false);
         let mut mi = json!({ "approvedAt": now(), "repairs": t.at("mergeIntent").i("repairs"), "verifiedHead": t.at("reviewedHead") });
-        // Merged in spite of GitHub's failed checks: the yes is for these, on this commit (land/anyway.rs).
-        if checks.is_some() { mi["anyway"] = crate::land::anyway::given(t); t.put("prFailure", Value::Null); }
-        else if let Some(yes) = crate::land::anyway::given_late(t).filter(|_| anyway) { mi["anyway"] = yes; } // past checks that did not finish
+        // Merged in spite of GitHub's checks: the yes is for what you were shown of them, on this commit (land/anyway.rs).
+        if let Some(yes) = crate::land::anyway::given(t).filter(|_| anyway) { mi["anyway"] = yes; }
+        if checks.is_some() { t.put("prFailure", Value::Null); }
         t.put("mergeIntent", mi); t.put("checksWait", Value::Null);
         Ok(Change::Write)
     })?;
@@ -202,8 +202,8 @@ pub fn retry(id: &str) -> Res<Said> {
     let cur = find(id)?;
     assert_unarchived(&cur)?;
     let cid = cur.t("id");
-    // A merge that failed: the yes was given before it. Not one GitHub's failed checks stopped: that takes `--anyway`.
-    if cur.s("stage") == "approval" { return approve(&cid, None, cur.b("mergeFailed") && crate::land::checks::failed_on(&cur).is_none()); }
+    // A merge that failed: the yes was given before it. Not one GitHub's checks stopped: that takes `--anyway`.
+    if cur.s("stage") == "approval" { return approve(&cid, None, cur.b("mergeFailed") && crate::land::checks::failed_on(&cur).is_none() && !crate::land::anyway::was_shown(&cur)); }
     if carries_on(&cur) { return carry_on(&cid, false); }
     // The agent said it needs a login: you have signed in, and it is told to carry on.
     if cur.s("stage") == "asks" && cur.s("kind") == "auth" { return go_on(&cur); }
