@@ -344,9 +344,15 @@ each. This copy makes no version tags yet, so the list is one section.
   [Herdr's sidebar](docs/sidebar.md#the-reviewer-the-coordinator-and-the-spaces))
 - A `config.json` that is not valid JSON (a comma too many) is never saved over: a `set`, or the board giving a repo its
   key, used to replace the whole file and lose every other setting in it. `set` now says where the mistake is and changes
-  nothing. ([the places](docs/settings.md#the-places))
+  nothing.
+  ([#91](https://github.com/jbutton/herdr-projects/pull/91),
+  [the places](docs/settings.md#the-places))
 - `approve --anyway` past GitHub's failed checks counts only for the commit and the failed checks you were shown. When
   main is merged in first, or another check fails, nothing merges and the task waits for you again; it used to merge
-  without looking. ([GitHub's checks](docs/how-work-gets-done.md#githubs-checks-must-pass-first))
+  without looking.
+  ([#91](https://github.com/jbutton/herdr-projects/pull/91),
+  [GitHub's checks](docs/how-work-gets-done.md#githubs-checks-must-pass-first))
 - After "GitHub's checks did not finish", `approve --anyway` merges without them, as that message says; it used to wait
-  for them all over again. ([GitHub's checks](docs/how-work-gets-done.md#githubs-checks-must-pass-first))
+  for them all over again.
+  ([#91](https://github.com/jbutton/herdr-projects/pull/91),
+  [GitHub's checks](docs/how-work-gets-done.md#githubs-checks-must-pass-first))
