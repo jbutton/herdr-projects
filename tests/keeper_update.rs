@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 fn copy(w: &World) -> PathBuf {
     let exe = w.base.join("bin").join("herdr-projects");
     std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_herdr-projects"), &exe).unwrap();
+    common::programs::copy_program(env!("CARGO_BIN_EXE_herdr-projects"), &exe);
     exe
 }
 /// The keeper, started as a hook starts it, on a herdr that is there with nothing in it (so its ticking goes on).
@@ -38,7 +38,7 @@ fn replace(exe: &Path, write: impl FnOnce(&Path)) {
     std::fs::remove_file(exe).unwrap();
     write(exe);
     std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::File::options().write(true).open(exe).unwrap().set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+    std::fs::File::open(exe).unwrap().set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
 }
 /// After the update: the old keeper has gone and its successor, a new process, is the one keeper, beating. It is
 /// stopped at the end, as a test leaves nothing running.
@@ -63,7 +63,7 @@ fn real_programs_a_keeper_whose_program_is_replaced_starts_its_successor_on_the_
     let exe = copy(&w);
     let old = start(&w, &exe);
     assert!(until(10000, || started().len() == 1), "the keeper did not start: {}", log());
-    replace(&exe, |p| { std::fs::copy(env!("CARGO_BIN_EXE_herdr-projects"), p).unwrap(); });
+    replace(&exe, |p| { common::programs::copy_program(env!("CARGO_BIN_EXE_herdr-projects"), p); });
     successor_runs(old);
     assert!(log().contains("ending: the plugin was updated"), "{}", log());
 }
