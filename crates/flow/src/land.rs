@@ -6,6 +6,7 @@
 //! read and the ones it expects, the merge, the push to a named branch, the merge into your checkout, your checkout
 //! caught up with origin first (`merge.syncRemote`), the GitHub issues it closes, and the words it writes into the repo.
 pub mod catch_up;
+pub mod anyway;
 pub mod checks;
 pub mod cleanup;
 pub mod cleanup_archived;

@@ -123,10 +123,27 @@ fn take(o: &mut Obj, rest: &str, full: &str) {
         }
     }
 }
+/// Your file as it stands, to be changed and saved whole. Not there, or empty: nothing in it yet. One that cannot be read
+/// as settings is refused, never taken for an empty one: saving over it would lose every setting in it.
+fn to_change() -> crate::err::Res<Obj> {
+    let f = config_file();
+    let refuse = |why: String| crate::err::Error::refused(format!("Your settings file {} {why}. Nothing was changed: put the file right first, then try again.", f.display()));
+    let said = match std::fs::read_to_string(&f) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Obj::new()),
+        Err(e) => return Err(refuse(format!("cannot be read ({e})"))),
+    };
+    if said.trim().is_empty() { return Ok(Obj::new()); }
+    match serde_json::from_str(&said) {
+        Ok(Value::Object(o)) => Ok(o),
+        Ok(_) => Err(refuse("does not hold settings (it must be one { … })".into())),
+        Err(e) => Err(refuse(format!("is not valid JSON ({e})"))),
+    }
+}
 /// The same at any place in your file: `[]` your own, `["repos", <repo>]`, `["coordinators", "main"]`. A place left
 /// with nothing in it goes, and so does each part above it that it leaves empty.
 pub fn write_at(name: &str, value: Option<&Value>, path: &[String]) -> crate::err::Res<()> {
-    let mut file = read_obj(&config_file()).unwrap_or_default();
+    let mut file = to_change()?;
     let keys = keys_of(name);
     {
         let mut at: &mut Obj = &mut file;
