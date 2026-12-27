@@ -11,6 +11,7 @@ pub mod herdr;
 pub mod opener;
 pub mod panes;
 pub mod pilot;
+pub mod programs;
 pub mod worktrees;
 
 use serde_json::{json, Value};

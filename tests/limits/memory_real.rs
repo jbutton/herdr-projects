@@ -24,7 +24,7 @@ fn real_programs_a_program_that_takes_memory_in_steps() {
 /// A copy of this test program: a run of the board's own program is never the task's.
 fn program(w: &World) -> PathBuf {
     let p = w.base.join("bin/hog");
-    if !p.exists() { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::copy(std::env::current_exe().unwrap(), &p).unwrap(); }
+    if !p.exists() { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); crate::common::programs::copy_program(std::env::current_exe().unwrap(), &p); }
     p
 }
 const ME: &str = "limits::memory_real::real_programs_a_program_that_takes_memory_in_steps";

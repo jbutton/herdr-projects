@@ -45,7 +45,7 @@ fn held(exe: &Path, tmp: &Path) -> Command {
 fn task_program(w: &World) -> PathBuf {
     let p = w.base.join("bin/dev-server");
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-    std::fs::copy(std::env::current_exe().unwrap(), &p).unwrap();
+    crate::common::programs::copy_program(std::env::current_exe().unwrap(), &p);
     p
 }
 
