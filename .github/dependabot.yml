@@ -9,8 +9,9 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     # Since 2026-12-11 Dependabot reads this Cargo.toml a second time, as "../Cargo.toml", and then stops with "No
-    # Cargo.toml!". This leaves the second one out. Remove it when dependabot-core issue 17352 is fixed.
-    exclude-paths: ["../Cargo.toml"]
+    # Cargo.toml!". This leaves the second one out (".*", as
+    # GitHub refuses a ".." here). Remove it when dependabot-core issue 17352 is fixed.
+    exclude-paths: [".*/Cargo.toml"]
     groups:
       crates:
         patterns: ["*"]
